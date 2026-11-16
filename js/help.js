@@ -2,6 +2,13 @@
 // Texts German, plain sentences (Gonzo's text rules: no filler words, complete sentences).
 
 export const CHANNEL_URL = 'https://www.youtube.com/@gonzootv9036';   // GonzooTV = channel UCBmfRL6zY0-n11iwbJYSMqA
+export const INSTAGRAM_URL = 'https://www.instagram.com/gonzoo.tv/';
+export const DISCORD_URL = 'https://discord.gg/HkQ58yQtNQ';   // invite into the Magic area (role picked on join), never expires
+/** "Folg mir" row: YouTube + Instagram + Discord (Gonzo 2026-12-03), at the end of the Zubehör tab and in "Über die Kartenkiste" */
+export const FOLLOW = `<div class="follow"><span class="small">Folg mir</span>
+  <a href="${CHANNEL_URL}" target="_blank" rel="noopener">YouTube</a>
+  <a href="${INSTAGRAM_URL}" target="_blank" rel="noopener">Instagram</a>
+  <a href="${DISCORD_URL}" target="_blank" rel="noopener">Discord</a></div>`;
 export const FAN_CONTENT = 'Kartenkiste is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.';
 
 export const DIAGRAM = `
@@ -102,6 +109,14 @@ export function helpHtml({ inApp = false } = {}) {
   <p>Zum Scannen für ein Deck setzt du in dem Deck das Häkchen „Beim Scannen in dieses Deck legen“. Dann kommt jede gescannte Karte
   in die Sammlung und ins Deck.</p>
 
+  <h2>Leben zählen</h2>
+  <p>Im Reiter <b>Leben</b> wählst du dein Deck und startest ein Spiel. Mit „Ganzer Tisch auf diesem Handy“ bekommt jeder Spieler ein Feld,
+  die oberen stehen auf dem Kopf. Mit „Nur meine Lebenspunkte“ hat jeder Spieler sein eigenes Handy. Dort siehst du nur dein Feld
+  und zählst den Commander-Schaden für jeden Gegner einzeln. Tippe rechts auf das Feld für +1 und links für −1. Hältst du länger,
+  zählt es schneller. Unter „Zähler“ findest du Giftmarken, Commander-Schaden, Commander-Steuer, Erfahrungsmarken und Energie.</p>
+  <p>Mit „Spiel beenden“ sagst du, ob du gewonnen oder verloren hast. Nur dann zählt das Spiel, und du siehst die Bilanz im Deck. Ein Spiel ohne Deck
+  zählt nie. Das laufende Spiel bleibt gespeichert, auch wenn du die App schließt.</p>
+
   <h2>Deine Daten</h2>
   <p>Deine Sammlung liegt nur in diesem Handy. Löschst du die App, ist sie weg. Speichere deshalb ab und zu eine
   <b>Sicherungsdatei</b>. Die App erinnert dich daran, wenn du viele Karten hinzugefügt hast.</p>
@@ -116,11 +131,21 @@ export function helpHtml({ inApp = false } = {}) {
   Karten (etwa 30 MB, am besten im WLAN).</p>
 
   <h2>Über die Kartenkiste</h2>
-  <p>Die Kartenkiste ist von <b>GonzooTV</b>. Sie ist kostenlos, ohne Werbung und ohne Konto. Wenn du magst, schau auf
-  meinem YouTube-Kanal vorbei: <a href="${CHANNEL_URL}" target="_blank" rel="noopener">GonzooTV auf YouTube</a>.</p>
-  <p>Datenschutz: Die App sammelt nichts und schickt nichts an GonzooTV. Kartenbilder und Preise holt sie von Scryfall
-  (cards.scryfall.io und api.scryfall.com). Für die Preise schickt sie dabei die Kennungen deiner Karten mit, aber
-  keinen Namen und kein Konto. Scryfall sieht wie jede Webseite deine IP-Adresse.</p>
+  <p>Die Kartenkiste ist von <b>GonzooTV</b>. Sie ist kostenlos und braucht kein Konto. Wenn du magst, schau auf
+  meinem YouTube-Kanal oder bei Instagram vorbei.</p>
+  <p><b>Idee oder Fehler gefunden?</b> Schreib es mir im Discord im Forum „kartenkiste-feedback“. Dort kündige ich auch
+  neue Funktionen an.</p>
+  ${FOLLOW}
+  <h2>Datenschutz</h2>
+  <p>Deine Sammlung, deine Decks und deine Fotos bleiben im Handy. Davon schickt die App nichts an mich.</p>
+  <p><b>Zählung:</b> Damit ich weiß, wie viele die Kartenkiste nutzen, schickt die App beim ersten Einrichten und bei jedem Start
+  ein kurzes Signal an meinen Zähler bei Cloudflare. Darin steht nur „eingerichtet“ oder „gestartet“. Es geht kein Name mit,
+  kein Konto, keine Karte und keine Kennung deines Handys. Ich speichere nur die Anzahl pro Tag, keine IP-Adressen und keine Cookies.
+  ${inApp ? 'Wenn du das nicht willst, schaltest du die Zählung hier aus:' : 'Wenn du das nicht willst, schaltest du die Zählung in der App unter „Hilfe“ aus.'}</p>
+  ${inApp ? '<label class="auto-row"><input type="checkbox" id="help-count"><span>Zählung eingeschaltet</span></label>' : ''}
+  <p>Kartenbilder und Preise holt die App von Scryfall (cards.scryfall.io und api.scryfall.com). Für die Preise schickt sie dabei
+  die Kennungen deiner Karten mit, aber keinen Namen und kein Konto. Scryfall sieht wie jede Webseite deine IP-Adresse, Cloudflare
+  beim Zählen ebenso. Die Links im Reiter „Zubehör“ führen zu Amazon. Was dort passiert, regelt Amazon.</p>
   <h2>Preise</h2>
   <p>Die Preise kommen von Scryfall, das sie von Cardmarket übernimmt. Sie sind ein Richtwert für die englische
   Ausgabe einer Karte und nicht der Preis, den du beim Verkauf bekommst. Hat eine Karte keinen Euro-Preis, zeigt die

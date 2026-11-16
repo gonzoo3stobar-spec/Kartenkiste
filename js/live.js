@@ -46,7 +46,11 @@ export class LiveHint {
     const src = cv.matFromImageData(g.getImageData(0, 0, w, h));
     let quad = null;
     // the same two contour attempts as the scan (detectCard): whole frame, then the guide area alone
-    try { const guide = guideRect(w, h); quad = searchCard(cv, src, { guide }).quad || findInGuide(cv, src, guide); } finally { src.delete(); }
+    // without the side-fit fallback of the scan (it costs ~0.1 s per frame without a ringed quad)
+    try {
+      const guide = guideRect(w, h), opts = { fitFallback: false };
+      quad = searchCard(cv, src, { guide, ...opts }).quad || findInGuide(cv, src, guide, opts);
+    } finally { src.delete(); }
     this.frame = `${w}x${h}`;
     if (quad) {
       this.found++;

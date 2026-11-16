@@ -10,14 +10,18 @@ import { recognize } from './pipeline.js';
 import { guideRect } from './detect.js';
 import * as store from './store.js';
 import { saveBackup, readBackup } from './backup.js';
+import { loadMigrations, applyMigrations, migrationText } from './migrate.js';
 import { LiveHint } from './live.js';
 import { helpHtml, INSTALL, SCAN_TIPS } from './help.js';
+import { zubehoerHtml } from './zubehoer.js';
+import { ping, counterOn, setCounter } from './zaehler.js';
 import { loadPrices, refreshPrices, priceNow, priceOf, fmtPrice, totalOf, pricesAt, stale } from './prices.js';
 import * as storage from './storage.js';
 import * as decks from './decks.js';
 import { RELEASES, newestId, since } from './changelog.js';
 import { initTyping, openTyping } from './typing.js';
 import { initDeckUi, renderDecks, addCardTo } from './deckui.js';
+import { initLifeUi, loadLifeState, renderLife, leaveLife, refreshLife } from './lifeui.js';
 import { initStorageUi, openSorting, openStorage, entryBox, bindEntryBox, sectionToast, systemChoice } from './storeui.js';
 
 const $ = id => document.getElementById(id);
@@ -28,6 +32,7 @@ const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const isAndroid = /Android/.test(ua);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const GONE_TAG = '<span class="proxy gone">bei Scryfall entfernt</span>';
 const fmtDate = iso => { try { return new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { return iso; } };
 const LANG_DE = { en: 'Englisch', de: 'Deutsch', fr: 'Französisch', it: 'Italienisch', es: 'Spanisch', pt: 'Portugiesisch', ja: 'Japanisch', ko: 'Koreanisch', ru: 'Russisch', zhs: 'Chinesisch', zht: 'Chinesisch (trad.)', ph: 'Phyrexianisch' };
 const CONF = { high: ['Sicher erkannt', 'ok'], medium: ['Wahrscheinlich richtig', 'mid'], low: ['Unsicher, bitte prüfen', 'bad'], none: ['Nicht erkannt', 'bad'] };
@@ -96,12 +101,15 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSh
 // ---- screens --------------------------------------------------------------------------------------------------------
 let current = 'scan';
 function show(name) {
+  if (current === 'life' && name !== 'life') leaveLife();
   current = name;
-  for (const s of ['scan', 'coll', 'decks', 'help']) $('screen-' + s).hidden = s !== name;
+  for (const s of ['scan', 'coll', 'decks', 'life', 'shop', 'help']) $('screen-' + s).hidden = s !== name;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.screen === name);
   if (name === 'scan') { maybeStartCamera(); } else { stopCamera(); }
   if (name === 'coll') renderCollection();
   if (name === 'decks') renderDecks();
+  if (name === 'life') renderLife();
+  if (name === 'shop') $('screen-shop').innerHTML = zubehoerHtml();
   if (name === 'help') renderHelp();
   window.scrollTo(0, 0);
 }
@@ -572,7 +580,7 @@ function renderCollection() {
   $('coll-list').innerHTML = shown.map(e => `<li data-key="${esc(e.key)}">
       <img loading="lazy" crossorigin="anonymous" src="${imgUrl(e.card_id, 'small')}" data-big="${esc(e.card_id)}" alt="">
       <div class="ci"><b>${esc(e.printed_name || e.name)}</b>
-        <div class="small">${esc(e.set_code.toUpperCase())} #${esc(e.collector_number)} · ${esc(e.lang)}${e.foil ? ' · <span class="foil">Foil</span>' : ''}${e.proxy ? ' · <span class="proxy">Proxy</span>' : ''}</div>
+        <div class="small">${esc(e.set_code.toUpperCase())} #${esc(e.collector_number)} · ${esc(e.lang)}${e.foil ? ' · <span class="foil">Foil</span>' : ''}${e.proxy ? ' · <span class="proxy">Proxy</span>' : ''}${e.gone ? ' · ' + GONE_TAG : ''}</div>
         <div class="small place">${esc(storage.placesText(e))}</div></div>
       <div class="qty">${e.qty}×${priceOf(e) ? `<div class="small">${fmtPrice(priceOf(e))}</div>` : ''}</div></li>`).join('');
   renderReminder();
@@ -617,7 +625,7 @@ function renderValue(items) {
   };
 }
 $('coll-list').onclick = e => { const li = e.target.closest('li[data-key]'); if (li) openEntry(li.dataset.key); };
-store.onChange(() => { if (current === 'coll') renderCollection(); if (current === 'decks') renderDecks(); updateDot(); });
+store.onChange(() => { if (current === 'coll') renderCollection(); if (current === 'decks') renderDecks(); if (current === 'life') refreshLife(); updateDot(); });
 
 function openEntry(key) {
   const e = store.items.get(key);
@@ -635,7 +643,8 @@ function openEntry(key) {
           <label class="check"><input type="checkbox" data-foil ${e.foil ? 'checked' : ''}> Foil</label>
           <label class="check" title="Nachgedruckte Karte: zählt nicht zum Sammlungswert und kommt nicht in den Ordner oder in Bulk."><input type="checkbox" data-proxy ${e.proxy ? 'checked' : ''}> Proxy</label>
         </div>
-        ${e.proxy ? '<div class="small">Proxy: zählt als Karte, aber nicht zum Wert, und kommt nie in den Ordner oder nach Bulk.</div>' : ''}</div></div>
+        ${e.proxy ? '<div class="small">Proxy: zählt als Karte, aber nicht zum Wert, und kommt nie in den Ordner oder nach Bulk.</div>' : ''}
+        ${e.gone ? `<div class="small">${GONE_TAG} Scryfall führt diese Karte nicht mehr${typeof e.gone === 'string' ? ` (seit ${esc(fmtDate(e.gone))})` : ''}. Sie bleibt in deiner Sammlung, aber Bild und Preis fehlen vielleicht.</div>` : ''}</div></div>
     ${entryBox(e)}
     <div class="buttons stack"><button data-act="remove" class="danger">Aus der Sammlung entfernen</button></div>`);
   let k = key;
@@ -686,12 +695,15 @@ $('file').onchange = async ev => {
   await store.replaceAll(data.entries);
   if (data.meta) await storage.restoreMeta(data.meta);
   if (data.decks) await store.replaceDecks(data.decks); else if (data.meta) await store.replaceDecks([]);
+  if (data.games) await store.replaceGames(data.games);   // files before version 4 have no games: the ones on the phone stay
+  const migR = await runMigrations(ctx?.db || null);   // an old file may hold card ids Scryfall has moved since
   if (ctx) await storage.backfillOracles(ctx.db);
   await storage.placeCopies();
   await store.markBackedUp();
   $('scan-banner').innerHTML = '';
   renderScanDeck();
-  toast(`Sicherung${when} geladen: ${data.copies} Karten${data.skipped ? `, ${data.skipped} Einträge unlesbar` : ''}.`, { ms: 5000 });
+  const migText = migR ? migrationText(migR) : '';
+  toast(`Sicherung${when} geladen: ${data.copies} Karten${data.skipped ? `, ${data.skipped} Einträge unlesbar` : ''}.${migText ? ' ' + esc(migText) : ''}`, { ms: migText ? 8000 : 5000 });
   if (!$('intro').hidden) finishIntro();
   show('coll');
 };
@@ -755,6 +767,8 @@ async function renderHelp() {
   $('help-save').onclick = doSave;
   $('help-load').onclick = () => $('file').click();
   $('intro-again').onclick = () => showIntro();
+  const cnt = $('help-count');
+  if (cnt) { cnt.checked = counterOn(); cnt.onchange = () => { setCounter(cnt.checked); toast(cnt.checked ? 'Zählung ist eingeschaltet. Danke!' : 'Zählung ist ausgeschaltet.'); }; }
   const [info, man, last] = await Promise.all([storageInfo(), installedManifest(), store.getMeta('lastBackup')]);
   const mb = v => v == null ? '?' : v >= 1e9 ? (v / 1e9).toFixed(1).replace('.', ',') + ' GB' : (v / 1e6).toFixed(0) + ' MB';
   const st = $('help-status');
@@ -911,6 +925,16 @@ async function autoscan() {
   await fetch('log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'autoscan', app: 'kartenkiste', at: new Date().toISOString(), env: { ua }, data: out }) }).catch(() => {});
 }
 
+// ---- card migrations (migrate.js): ids Scryfall merged or deleted, from pack/migrations.json -------------------------------
+async function runMigrations(db) {
+  try {
+    const mig = await loadMigrations('pack/migrations.json');
+    const r = await applyMigrations(store, mig, db);
+    if (r.merged || r.gone || r.deckCards) sendLog('migrations', { at: mig?.at, ...r });
+    return r;
+  } catch (e) { console.warn('migrations', e); return null; }
+}
+
 // ---- start --------------------------------------------------------------------------------------------------------------
 async function init() {
   await devHooks();
@@ -922,6 +946,8 @@ async function init() {
   initStorageUi({ openSheet, closeSheet, toast, esc, imgUrl, openEntry, refreshPrices: pricesFor });
   initTyping({ ctx: () => ctx, cardOf, openSheet, closeSheet, toast, esc, imgUrl, LANG_DE, priceOf, priceNow, fmtPrice });
   initDeckUi({ openSheet, closeSheet, toast, esc, imgUrl, cardOf, show, scanDeck, setScanDeck, addToCollection });
+  initLifeUi({ openSheet, closeSheet, toast, esc, imgUrl });
+  await loadLifeState();
   scanDeckId = await store.getMeta('scanDeck', null);
   renderScanDeck();
   autoOn = autoOn || (await store.getMeta('autoScan', false)) === true;
@@ -958,6 +984,8 @@ async function init() {
     }
   }
   setProgress('Kartenliste ist geladen. Die Erkennung startet …', 100);
+  if (data.firstInstall) ping('install');   // counter: see zaehler.js, opt-out in Hilfe
+  ping('start');
   const rolesP = storage.loadRoles();
   if (data.installedNow || introDone) requestPersist().then(p => store.setMeta('persisted', p));
   data.update?.then(u => { toast('Neue Kartenliste geladen. Sie gilt ab dem nächsten Start der App.', { ms: 6000 }); sendLog('update', u); })
@@ -974,11 +1002,17 @@ async function init() {
     return;
   }
   chip('Bereit', 'ok');
+  const migText = migrationText((await runMigrations(ctx.db)) || { merged: 0, gone: 0, deckCards: 0 });
   // storage: oracle ids for entries from before v2 / old backups, then a section for every copy without one
+  let sectionsShown = false;
   try {
     await storage.backfillOracles(ctx.db);
-    if ((await rolesP) || (await storage.loadRoles())) { const ev = await storage.placeCopies(); if (ev.length && store.items.size) sectionToast(ev); }
+    if ((await rolesP) || (await storage.loadRoles())) {
+      const ev = await storage.placeCopies();
+      if (ev.length && store.items.size) { sectionToast(ev, migText ? esc(migText) : ''); sectionsShown = true; }   // one toast for both
+    }
   } catch (e) { console.warn('storage', e); }
+  if (migText && !sectionsShown) toast(esc(migText), { ms: 7000 });
   setProgress('Alles bereit. Die App funktioniert jetzt auch offline.', 100);
   $('scan-note').textContent = '';
   updateShutter();

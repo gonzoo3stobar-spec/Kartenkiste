@@ -56,7 +56,7 @@ function rowHtml(it, { check = false, done = !!it.copy.s, changed = false, sub =
   return `<div class="srow${done && check ? ' done' : ''}${changed ? ' changed' : ''}" data-key="${esc(e.key)}" data-id="${esc(it.copy.id)}">
     ${check ? `<input type="checkbox" class="mark" data-mark ${done ? 'checked' : ''} aria-label="Liegt an seinem Platz">` : ''}
     <img class="thumb" loading="lazy" crossorigin="anonymous" src="${ui.imgUrl(e.card_id, 'small')}" data-big="${esc(e.card_id)}" alt="">
-    <div class="sinfo"><b class="sname" data-open>${esc(st.displayName(e))}${e.foil ? ' <span class="foil">Foil</span>' : ''}${e.proxy ? ' <span class="proxy">Proxy</span>' : ''}</b>
+    <div class="sinfo"><b class="sname" data-open>${esc(st.displayName(e))}${e.foil ? ' <span class="foil">Foil</span>' : ''}${e.proxy ? ' <span class="proxy">Proxy</span>' : ''}${e.gone ? ' <span class="proxy gone">bei Scryfall entfernt</span>' : ''}</b>
       <div class="small">${esc(e.set_code.toUpperCase())} #${esc(e.collector_number)}${sub ? ' · ' + sub : ''}</div>
       ${it.reasons ? `<div class="small reasons">${it.reasons.map(esc).join(' · ')}</div>` : ''}
       ${actions ? `<div class="acts">${actions}</div>` : ''}</div>

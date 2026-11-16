@@ -3,7 +3,8 @@
 // sheet directly in the tap handler).
 //
 // cards: { key: `${card_id}|${foil}`, card_id, oracle_id (null until known), name, printed_name, set_code, collector_number,
-//          lang, foil (0/1), proxy (0/1: a printed copy, no value, never binder / Bulk), qty, added (ISO), updated (ISO), copies }
+//          lang, foil (0/1), proxy (0/1: a printed copy, no value, never binder / Bulk), qty, added (ISO), updated (ISO), copies,
+//          gone ('YYYY-MM-DD' when Scryfall deleted the card id, migrate.js; missing otherwise) }
 //   copies (DB v2, one per physical card, copies.length === qty): { id, h, b, at, s }
 //          h  home section 'removal:2' (function key : number, 'bulk:1' for Bulk) or null while it has none yet
 //          b  1 = lies in the binder ("Ordner"; the home section is kept for when it comes out again)
@@ -12,10 +13,11 @@
 // meta:  { key, value }   introDone, lastBackup (ISO), addedSinceBackup, firstUnsavedAt (ISO), cameraOk, persisted, prices,
 //          storage {capacity, binderMin}, verdicts {oracle_id: ISO} ("Behalten"), roleOverrides {oracle_id: role key}
 
-const DB_NAME = 'kartenkiste', DB_VERSION = 3;
+const DB_NAME = 'kartenkiste', DB_VERSION = 4;
 let dbp = null;
 export const items = new Map();   // key -> entry
 export const decks = new Map();   // id -> deck (DB v3)
+export const games = new Map();   // id -> counted life-counter game (DB v4)
 const listeners = new Set();
 export const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 const changed = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
@@ -30,6 +32,7 @@ function open() {
       if (!db.objectStoreNames.contains('cards')) db.createObjectStore('cards', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('decks')) db.createObjectStore('decks', { keyPath: 'id' });   // v3
+      if (!db.objectStoreNames.contains('games')) db.createObjectStore('games', { keyPath: 'id' });   // v4 (old stores stay untouched)
       // v1 -> v2: every entry gets its copies; cards from before lie on the pile to put away (no home yet)
       if (ev.oldVersion >= 1 && ev.oldVersion < 2) {
         const cur = r.transaction.objectStore('cards').openCursor();
@@ -76,6 +79,8 @@ export async function load() {
   for (const e of all) items.set(e.key, normalize(e));
   decks.clear();
   for (const d of await req(db.transaction('decks').objectStore('decks').getAll())) decks.set(d.id, d);
+  games.clear();
+  for (const g of await req(db.transaction('games').objectStore('games').getAll())) games.set(g.id, g);
   changed();
   return items;
 }
@@ -156,14 +161,15 @@ export async function setFoil(key, foil) {
 /** decks (DB v3): { id, name, created, updated, commanders: [{oracle_id, card_id, name, printed_name}],
  *  cards: [{oracle_id, card_id (printing shown), name, printed_name, qty}] }; cards are listed by oracle id (any printing) */
 export const deckId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-export async function saveDeck(deck) {
-  const d = { ...deck, updated: new Date().toISOString() };
+export async function saveDeck(deck, { quiet = false } = {}) {
+  // quiet (card migrations, migrate.js): keeps `updated` (deck order) and does not count for the backup reminder
+  const d = quiet ? { ...deck } : { ...deck, updated: new Date().toISOString() };
   const db = await open();
   const tx = db.transaction('decks', 'readwrite');
   tx.objectStore('decks').put(d);
   await done(tx);
   decks.set(d.id, d);
-  await countUnsaved(1);
+  if (!quiet) await countUnsaved(1);
   changed();
   return d;
 }
@@ -186,6 +192,41 @@ export async function replaceDecks(list) {
   await done(tx);
   decks.clear();
   for (const d of list) decks.set(d.id, d);
+  changed();
+}
+
+/** counted games (DB v4): { id, at (ISO, end), deckId, deckName (at that time), result 'win'|'loss', players, minutes, life (own final life) };
+ *  the running game lives in meta 'liveGame' (life.js). Games of a deleted deck stay stored but are not shown. */
+export const gameId = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export async function saveGame(game) {
+  const db = await open();
+  const tx = db.transaction('games', 'readwrite');
+  tx.objectStore('games').put(game);
+  await done(tx);
+  games.set(game.id, game);
+  await countUnsaved(1);
+  changed();
+  return game;
+}
+export async function deleteGame(id) {
+  const db = await open();
+  const tx = db.transaction('games', 'readwrite');
+  tx.objectStore('games').delete(id);
+  await done(tx);
+  games.delete(id);
+  await countUnsaved(1);
+  changed();
+}
+/** restore: replaces all games */
+export async function replaceGames(list) {
+  const db = await open();
+  const tx = db.transaction('games', 'readwrite');
+  const s = tx.objectStore('games');
+  s.clear();
+  for (const g of list) s.put(g);
+  await done(tx);
+  games.clear();
+  for (const g of list) games.set(g.id, g);
   changed();
 }
 
@@ -223,6 +264,16 @@ export async function saveEntries(entries, count = 0) {
   await put(list);
   for (const e of list) items.set(e.key, e);
   if (count) await countUnsaved(count);
+  changed();
+}
+
+/** card migrations (migrate.js): writes the rewritten entries and removes the keys merged away, in one transaction;
+ *  not counted for the backup reminder (a restored backup gets the same migrations again) */
+export async function migrateEntries(entries, removeKeys = []) {
+  if (!entries.length && !removeKeys.length) return;
+  await put(entries, removeKeys);
+  for (const k of removeKeys) items.delete(k);
+  for (const e of entries) items.set(e.key, e);
   changed();
 }
 

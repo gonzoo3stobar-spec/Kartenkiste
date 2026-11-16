@@ -124,7 +124,7 @@ let backgroundUpdate = null;
 /**
  * Makes sure all data files are in the cache.
  * onProgress({ done, total, phase: 'install' | 'update' }) in bytes (uncompressed).
- * -> { version, packDate, size, installedNow, updated (staged update applied), update: Promise|null (background download) }
+ * -> { version, packDate, size, installedNow, firstInstall (first complete install on this device), updated (staged update applied), update: Promise|null (background download) }
  * Throws { code: 'offline' } when nothing is installed yet and there is no connection.
  */
 export async function ensureData(onProgress = () => {}, log = () => {}) {
@@ -137,6 +137,7 @@ export async function ensureData(onProgress = () => {}, log = () => {}) {
   let installed = await readJson(DATA, MANIFEST);
   const remote = await fetchManifest();
   let installedNow = false;
+  const firstInstall = !installed;   // nothing on this device yet (repairs of a few missing files are not a new install)
   const incomplete = installed ? await missingFiles(DATA, installed) : null;
   log('data: state', { installed: installed?.version || null, remote: remote?.version || null, incomplete: incomplete ? incomplete.length : null });
   if (!installed || incomplete.length) {
@@ -170,7 +171,7 @@ export async function ensureData(onProgress = () => {}, log = () => {}) {
       return { version: remote.version, packDate: remote.pack_date, bytes: total };
     })());
   }
-  return { version: installed.version, packDate: installed.pack_date, size: installed.size, gz: installed.gz, installedNow, updated, update };
+  return { version: installed.version, packDate: installed.pack_date, size: installed.size, gz: installed.gz, installedNow, firstInstall: installedNow && firstInstall, updated, update };
 }
 
 /** what a first install would download (for the "about 30 MB" note), null when offline */

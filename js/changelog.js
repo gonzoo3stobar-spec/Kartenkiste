@@ -4,6 +4,77 @@
 
 export const RELEASES = [
   {
+    id: '2026-12-03-discord',
+    date: '3. Dezember 2026',
+    title: 'Die Kartenkiste im Discord',
+    points: [
+      'Auf meinem Discord gibt es jetzt einen eigenen Bereich für Magic und die Kartenkiste.',
+      'Dort kannst du Ideen und Fehler melden, über Magic quatschen und deine Decks zeigen.',
+      'Neue Funktionen kündige ich dort im Update-Kanal an. Den Link findest du unter Hilfe und unter Zubehör bei „Folg mir“.',
+    ],
+  },
+  {
+    id: '2026-12-03-umzug',
+    date: '3. Dezember 2026',
+    title: 'Keine Karte geht verloren',
+    points: [
+      'Manchmal legt Scryfall zwei Einträge derselben Karte zusammen oder nimmt eine Karte ganz aus seiner Liste.',
+      'Deine Sammlung und deine Decks passen sich jetzt von selbst daran an, damit keine Karte ihr Bild oder ihren Preis verliert.',
+      'Eine Karte, die es bei Scryfall nicht mehr gibt, bleibt trotzdem in deiner Sammlung. Sie bekommt dann den Hinweis „bei Scryfall entfernt“.',
+    ],
+  },
+  {
+    id: '2026-12-03-karten',
+    date: '3. Dezember 2026',
+    title: 'Neue Karten',
+    points: [
+      'Die Kartenliste ist auf dem neuesten Stand. Der Scanner kennt jetzt auch die Karten aus dem Set vom 13. November.',
+      'Die neue Liste lädt die App von selbst im Hintergrund. Sie gilt ab dem nächsten Start.',
+    ],
+  },
+  {
+    id: '2026-12-03-zaehlung',
+    date: '3. Dezember 2026',
+    title: 'Folg mir und Zählung',
+    points: [
+      'Unten im Reiter „Zubehör“ und in der Hilfe findest du jetzt meinen YouTube-Kanal und mein Instagram.',
+      'Die App sagt mir ab jetzt, wie oft sie eingerichtet und gestartet wird. Dabei geht nur „eingerichtet“ oder „gestartet“ an meinen Zähler, nichts über dich oder deine Karten.',
+      'Willst du das nicht, schaltest du die Zählung in der Hilfe unter „Datenschutz“ aus.',
+    ],
+  },
+  {
+    id: '2026-12-03-zubehoer',
+    date: '3. Dezember 2026',
+    title: 'Zubehör',
+    points: [
+      'Neu ist der Reiter „Zubehör“. Dort findest du gut bewertete Hüllen, Deckboxen, Ordner, Spielmatten und Würfel.',
+      'Tippst du auf eine Kategorie, öffnet sich meine Liste bei Amazon mit echten Fotos, Bewertungen und Preisen.',
+      'Das sind Affiliate-Links. Kaufst du darüber, bekomme ich eine kleine Provision, für dich kostet es nichts extra. Danke für eure Unterstützung!',
+    ],
+  },
+  {
+    id: '2026-12-03-kaufen',
+    date: '3. Dezember 2026',
+    title: 'Fehlende Karten kaufen',
+    points: [
+      'Fehlen dir Karten für ein Deck, findest du im Deck jetzt den Knopf „Fehlende Karten kaufen“.',
+      'Die App macht dir daraus eine fertige Liste. Die kopierst du und fügst sie bei Cardmarket in eine Wunschliste ein, dann sucht Cardmarket dir die günstigsten Händler.',
+      'Jede fehlende Karte kannst du auch einzeln bei Cardmarket suchen.',
+    ],
+  },
+  {
+    id: '2026-11-16-leben',
+    date: '16. November 2026',
+    title: 'Lebenspunkte zählen',
+    points: [
+      'Neu ist der Reiter „Leben“. Du wählst dein Deck und zählst die Lebenspunkte am ganzen Tisch auf einem Handy oder nur deine eigenen.',
+      'Giftmarken, Commander-Schaden, Commander-Steuer, Erfahrungsmarken und Energie zählt die App mit.',
+      'Am Ende sagst du, ob du gewonnen oder verloren hast. Im Deck siehst du dann deine Bilanz mit der Gewinnrate.',
+      'Ein laufendes Spiel bleibt erhalten, auch wenn du die App schließt. Die Spiele sind in der Sicherungsdatei enthalten.',
+      'Beim Scannen findet die App Karten jetzt öfter, wenn der schwarze Rand auf einer dunklen oder bunten Unterlage kaum zu sehen ist.',
+    ],
+  },
+  {
     id: '2026-11-16-scan',
     date: '16. November 2026',
     title: 'Schärfere Scans und mehr Hilfe an der Kamera',

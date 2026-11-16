@@ -3,12 +3,14 @@
 // browser accepts the file there (navigator.canShare), otherwise it is offered as a download. Restoring reads the file
 // through the normal file picker and replaces the collection.
 //
+// Version 4 (2026-11-16) adds games [{id, at, deckId, deckName, result, players, minutes, life}] (life counter, store.js); older files have none and
+// loading them keeps the games already on the phone.
 // Version 2 (2026-11-06) adds per card oracle_id and copies [{id, h, b, at, s}] (place and "Einsortieren" state, see
 // store.js) and at the top storage {capacity, binderMin, system, binderOn, bulkOn}, verdicts {oracle_id: ISO} ("Behalten") and roleOverrides
 // {oracle_id: role} ("Aufgabe ändern"), and per card proxy (0/1). Version 1 files still load: their cards lie on the pile
 // without a place.
 
-import { items, decks, keyOf, newCopy } from './store.js';
+import { items, decks, games, keyOf, newCopy } from './store.js';
 import { getSettings, getVerdicts, getOverrides, ROLE_KEYS, ALL_KEYS } from './storage.js';
 
 export const FORMAT = 'kartenkiste-backup';
@@ -22,11 +24,13 @@ export function backupFile() {
   const cards = [...items.values()].sort((a, b) => a.added < b.added ? -1 : a.added > b.added ? 1 : 0).map(e => ({
     card_id: e.card_id, name: e.name, printed_name: e.printed_name, set_code: e.set_code, collector_number: e.collector_number,
     lang: e.lang, foil: e.foil, proxy: e.proxy ? 1 : 0, qty: e.qty, added: e.added, updated: e.updated, oracle_id: e.oracle_id || null,
+    ...(e.gone ? { gone: e.gone } : {}),   // Scryfall deleted the card id (migrate.js); older app versions ignore the field
     copies: e.copies.map(c => ({ id: c.id, h: c.h || null, b: c.b ? 1 : 0, at: c.at, s: c.s || null })),
   }));
-  const body = { format: FORMAT, version: 3, app: 'Kartenkiste', exported: new Date().toISOString(), entries: cards.length,
+  const body = { format: FORMAT, version: 4, app: 'Kartenkiste', exported: new Date().toISOString(), entries: cards.length,
     copies: cards.reduce((s, c) => s + c.qty, 0), storage: getSettings(), verdicts: getVerdicts(), roleOverrides: getOverrides(),
-    decks: [...decks.values()].map(d => ({ id: d.id, name: d.name, created: d.created, updated: d.updated, commanders: d.commanders, cards: d.cards })), cards };
+    decks: [...decks.values()].map(d => ({ id: d.id, name: d.name, created: d.created, updated: d.updated, commanders: d.commanders, cards: d.cards })),
+    games: [...games.values()].map(g => ({ id: g.id, at: g.at, deckId: g.deckId, deckName: g.deckName, result: g.result, players: g.players, minutes: g.minutes, life: g.life })), cards };
   return new File([JSON.stringify(body, null, 1)], fileName(), { type: 'application/json' });
 }
 
@@ -71,8 +75,10 @@ function readCopies(raw, qty, added) {
   while (out.length < qty) out.push(newCopy(added));
   return out;
 }
+/** `gone` (card id deleted at Scryfall, migrate.js): a date or true, anything else is dropped */
+const goneOf = c => (c && (c.gone === true || (typeof c.gone === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.gone))) ? { gone: c.gone } : {});
 const cardRef = c => (c && typeof c === 'object' && typeof c.oracle_id === 'string' && UUID.test(c.oracle_id) && typeof c.card_id === 'string' && UUID.test(c.card_id)
-  ? { oracle_id: c.oracle_id, card_id: c.card_id, name: String(c.name || '?'), printed_name: c.printed_name ? String(c.printed_name) : null } : null);
+  ? { oracle_id: c.oracle_id, card_id: c.card_id, name: String(c.name || '?'), printed_name: c.printed_name ? String(c.printed_name) : null, ...goneOf(c) } : null);
 /** decks of a version 3 backup, checked; a damaged card is dropped */
 function readDecks(raw, now) {
   const out = [];
@@ -88,6 +94,24 @@ function readDecks(raw, now) {
   }
   return out;
 }
+const MAX_GAMES = 20000;
+/** counted games of a version 4 backup, checked; a damaged entry is dropped */
+function readGames(raw, now) {
+  if (raw === undefined) return null;
+  if (!Array.isArray(raw)) return [];
+  if (raw.length > MAX_GAMES) throw new Error('Die Sicherung enthält zu viele Spiele (höchstens 20.000).');
+  const out = new Map();
+  for (const g of raw) {
+    if (!g || typeof g.id !== 'string' || !g.id || g.id.length > 40) continue;
+    if (g.result !== 'win' && g.result !== 'loss') continue;
+    const players = Math.floor(Number(g.players)), minutes = Math.round(Number(g.minutes)), life = Math.round(Number(g.life));
+    if (!(players >= 2 && players <= 6)) continue;
+    out.set(g.id, { id: g.id, at: isoOr(g.at, now), deckId: typeof g.deckId === 'string' && g.deckId.length <= 40 ? g.deckId : null,
+      deckName: String(g.deckName || 'Deck').slice(0, 60), result: g.result, players,
+      minutes: Number.isFinite(minutes) ? Math.min(10080, Math.max(0, minutes)) : 0, life: Number.isFinite(life) ? Math.min(9999, Math.max(-999, life)) : 0 });
+  }
+  return [...out.values()];
+}
 const objOf = (v, ok) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
@@ -95,14 +119,14 @@ const objOf = (v, ok) => {
   return out;
 };
 
-/** reads and checks a backup file -> { entries: [store entries], exported, copies, skipped, meta, decks }; decks is null for files before version 3, meta is null for version 1
+/** reads and checks a backup file -> { entries: [store entries], exported, copies, skipped, meta, decks }; decks is null for files before version 3, games is null for files before version 4, meta is null for version 1
  *  files, else {storage, verdicts, roleOverrides}; throws an Error with a German message */
 export async function readBackup(file) {
   if (file.size > 50 * 1024 * 1024) throw new Error('Die Sicherungsdatei ist zu groß (höchstens 50 MB).');
   let data;
   try { data = JSON.parse(await file.text()); } catch { throw new Error('Die Datei ist keine Kartenkiste-Sicherung (kein JSON).'); }
   if (!data || data.format !== FORMAT || !Array.isArray(data.cards)) throw new Error('Die Datei ist keine Kartenkiste-Sicherung.');
-  if (data.version > 3) throw new Error('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
+  if (data.version > 4) throw new Error('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
   // Validate before creating per-copy objects: Infinity or huge quantities can freeze the UI.
   const MAX_COPIES = 100000;
   let total = 0;
@@ -128,7 +152,7 @@ export async function readBackup(file) {
       key, card_id: c.card_id, name: String(c.name || '?'), printed_name: c.printed_name ? String(c.printed_name) : null,
       set_code: String(c.set_code || ''), collector_number: String(c.collector_number || ''), lang: String(c.lang || 'en'),
       foil, proxy: c.proxy ? 1 : 0, qty, added, updated: isoOr(c.updated, now), oracle_id: typeof c.oracle_id === 'string' && UUID.test(c.oracle_id) ? c.oracle_id : null,
-      copies,
+      copies, ...goneOf(c),
     });
   }
   const entries = [...merged.values()];
@@ -139,5 +163,6 @@ export async function readBackup(file) {
     verdicts: objOf(data.verdicts, x => typeof x === 'string'),
     roleOverrides: objOf(data.roleOverrides, x => ROLE_KEYS.includes(x)),
   } : null;
-  return { entries, exported: data.exported || null, copies: entries.reduce((s, e) => s + e.qty, 0), skipped, meta, decks: data.version >= 3 ? deckList : null };
+  return { entries, exported: data.exported || null, copies: entries.reduce((s, e) => s + e.qty, 0), skipped, meta, decks: data.version >= 3 ? deckList : null,
+    games: data.version >= 4 ? readGames(data.games, now) : null };
 }

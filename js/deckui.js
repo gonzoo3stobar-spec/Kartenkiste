@@ -6,11 +6,46 @@ import * as st from './storage.js';
 import * as dk from './decks.js';
 import { canBeCommander, identityText, ROLE_HINTS, CURVE, TYPE_NAMES, TYPE_ORDER } from './commander.js';
 import { openTyping, ownedOf } from './typing.js';
+import { deckStats } from './life.js';
 
 let h = null;   // { openSheet, closeSheet, toast, esc, imgUrl, cardOf, show, setScanDeck, scanDeck() }
 let openId = null;
 const fmt = n => Number(n).toLocaleString('de-DE');
 export function initDeckUi(helpers) { h = helpers; }
+
+// ---- buying missing cards at Cardmarket (Gonzo 2026-12-03): no partner programme, a pure convenience. Cardmarket matches English
+// names; the wants list takes pasted text with one card per line ("1 Sol Ring").
+const CM_SEARCH = name => `https://www.cardmarket.com/de/Magic/Products/Search?searchString=${encodeURIComponent(name)}`;
+const CM_WANTS = 'https://www.cardmarket.com/de/Magic/Wants';
+export function missingText(v) {
+  return v.rows.filter(r => r.missing).sort((a, b) => a.card.name.localeCompare(b.card.name, 'en'))
+    .map(r => `${r.missing} ${r.card.name}`).join('\n');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* old browser or no permission: select the field instead */ }
+  return false;
+}
+function openBuySheet(id) {
+  const v = dk.view(id), esc = h.esc, text = missingText(v), rows = v.rows.filter(r => r.missing);
+  const n = rows.reduce((s, r) => s + r.missing, 0);
+  const b = h.openSheet(`<h2>Fehlende Karten kaufen</h2>
+    <p class="small">${n} ${n === 1 ? 'Karte fehlt' : 'Karten fehlen'} in „${esc(v.deck.name)}“. So kaufst du alles auf einmal bei Cardmarket:</p>
+    <ol class="buysteps small"><li>Tippe auf „Liste kopieren“.</li><li>Öffne Cardmarket und melde dich an.</li>
+      <li>Lege unter „Wants“ eine neue Liste an und füge die kopierte Liste in das Textfeld ein.</li>
+      <li>Cardmarket sucht dir dann die günstigsten Händler für die ganze Liste.</li></ol>
+    <textarea class="buylist" rows="${Math.min(8, Math.max(3, rows.length))}" readonly>${esc(text)}</textarea>
+    <div class="buttons"><button class="primary" data-act="copy">Liste kopieren</button>
+      <a class="btn" href="${CM_WANTS}" target="_blank" rel="noopener">Cardmarket öffnen ↗</a></div>
+    <h3>Einzeln suchen</h3>
+    <ul class="buyone">${rows.map(r => `<li><span>${r.missing}× ${esc(r.card.printed_name || r.card.name)}</span>
+      <a href="${CM_SEARCH(r.card.name)}" target="_blank" rel="noopener">suchen ↗</a></li>`).join('')}</ul>
+    <p class="small">Cardmarket ist ein eigener Marktplatz. Die Kartenkiste bekommt dafür kein Geld.</p>`);
+  b.querySelector('[data-act=copy]').onclick = async () => {
+    if (await copyText(text)) { h.toast('Liste kopiert. Jetzt bei Cardmarket einfügen.'); return; }
+    const t = b.querySelector('.buylist'); t.focus(); t.select();
+    h.toast('Markiert. Tippe auf „Kopieren“, um die Liste zu übernehmen.');
+  };
+}
 export const currentDeck = () => openId;
 
 export function renderDecks() {
@@ -61,6 +96,17 @@ function statsHtml(s) {
     <h3>Manakosten</h3>${curve}<div class="small">Durchschnitt ${String(s.avgMv).replace('.', ',')} · ${s.nonlands} Nicht-Länder, ${s.lands} Länder</div>
     <h3>Farben und Typen</h3><div>${colors || '–'}</div><div class="small">${h.esc(types)}</div>`;
 }
+const gameDate = iso => { try { return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } };
+function bilanzHtml(id) {
+  const s = deckStats(id), esc = h.esc;
+  if (!s.n) return `<h3>Bilanz</h3><div class="box small">Mit diesem Deck wurde noch kein Spiel gezählt. Starte im Reiter „Leben“ ein Spiel und wähle dieses Deck.</div>`;
+  return `<h3>Bilanz</h3><div class="bilanz" data-bilanz>
+    <div><b>${s.n}</b><span class="small">Spiele</span></div><div><b>${s.wins}</b><span class="small">Gewonnen</span></div>
+    <div><b>${s.losses}</b><span class="small">Verloren</span></div><div><b>${s.rate} %</b><span class="small">Gewinnrate</span></div></div>
+    <ul class="glist">${s.list.slice(0, 8).map(g => `<li><span><b class="${g.result === 'win' ? 'ok' : 'bad'}">${g.result === 'win' ? 'Gewonnen' : 'Verloren'}</b>
+      <span class="small">${esc(gameDate(g.at))} · ${g.players} Spieler</span></span><button class="xs" data-delgame="${esc(g.id)}">Eintrag löschen</button></li>`).join('')}</ul>
+    ${s.n > 8 ? `<div class="small">Die letzten 8 von ${s.n} Spielen.</div>` : ''}`;
+}
 function deckHtml(id) {
   const v = dk.view(id), d = v.deck, esc = h.esc, s = v.check.stats;
   const bad = new Set(v.check.errors.filter(e => ['identity', 'legality', 'singleton'].includes(e.code)).flatMap(e => e.cards));
@@ -73,7 +119,7 @@ function deckHtml(id) {
   }
   const rowHtml = r => {
     const c = r.card, name = c.printed_name || c.name;
-    const status = r.missing ? `<span class="bad">${r.missing} fehlt${r.missing === 1 ? '' : 'en'}</span>` : '<span class="ok">Besitz ✓</span>';
+    const status = r.missing ? `<span class="bad">${r.missing} fehlt${r.missing === 1 ? '' : 'en'}</span> · <a class="cmlink" href="${CM_SEARCH(c.name)}" target="_blank" rel="noopener">bei Cardmarket ↗</a>` : '<span class="ok">Besitz ✓</span>';
     return `<div class="srow deckrow${bad.has(c.name) ? ' problem' : ''}" data-oid="${esc(c.oracle_id)}">
       <img class="thumb" loading="lazy" crossorigin="anonymous" src="${h.imgUrl(c.card_id, 'small')}" data-big="${esc(c.card_id)}" alt="">
       <div class="sinfo"><b class="sname" data-card>${esc(name)}</b>
@@ -88,7 +134,9 @@ function deckHtml(id) {
       : '<div class="box small"><b>Noch kein Commander.</b> Tippe bei einer Karte auf „Als Commander“, oder suche ihn mit „Commander wählen“.</div>'}</div>
     <div class="deckstate ${v.check.ok ? 'okbox' : ''}"><b>${s.total}/100 Karten</b>${s.identity.length || d.commanders.length ? ` · Farbidentität ${esc(identityText(new Set(s.identity)))}` : ''}
       ${v.check.ok ? '<div class="ok">Das Deck ist regelkonform ✓</div>' : `<ul class="errs">${errs}</ul>`}
-      ${v.missing ? `<div class="small">Es fehlen noch ${v.missing} ${v.missing === 1 ? 'Karte' : 'Karten'} aus deiner Sammlung.</div>` : ''}</div>
+      ${v.missing ? `<div class="small">Es fehlen noch ${v.missing} ${v.missing === 1 ? 'Karte' : 'Karten'} aus deiner Sammlung.</div>
+        <div class="buttons"><button data-act="buy">Fehlende Karten kaufen</button></div>` : ''}</div>
+    ${bilanzHtml(id)}
     <div class="buttons"><button data-act="type">Eintippen</button><button data-act="coll">Aus der Sammlung</button>
       <button data-act="cmdsearch">Commander wählen</button></div>
     <label class="check scanline"><input type="checkbox" data-scan ${scanning ? 'checked' : ''}> Beim Scannen in dieses Deck legen</label>
@@ -112,11 +160,17 @@ function bindDeck(el) {
     if (h.scanDeck() === id) h.setScanDeck(null);
     openId = null; renderDecks();
   };
+  el.querySelectorAll('[data-delgame]').forEach(b => { b.onclick = async () => {
+    if (!confirm('Diesen Eintrag löschen? Das Spiel zählt dann nicht mehr in der Bilanz.')) return;
+    await store.deleteGame(b.dataset.delgame);
+    renderDecks();
+  }; });
   q('[data-scan]').onchange = e => { h.setScanDeck(e.target.checked ? id : null); h.toast(e.target.checked ? 'Beim Scannen kommen die Karten in Sammlung und Deck.' : 'Scannen legt die Karten wieder nur in die Sammlung.'); };
   q('[data-act=type]').onclick = () => openTyping(typingTarget(id));
   q('[data-act=cmdsearch]').onclick = () => openTyping({ ...typingTarget(id), label: 'Suche den Commander. Er zählt als erste Karte des Decks.', addLabel: 'Als Commander', commanderBtn: false,
     add: (card, o) => addCardTo(id, card, { ...o, commander: true }) });
   q('[data-act=coll]').onclick = () => openCollectionPicker(id);
+  const buy = q('[data-act=buy]'); if (buy) buy.onclick = () => openBuySheet(id);
   el.querySelectorAll('[data-act=uncmd]').forEach(b => { b.onclick = () => dk.removeCommander(id, b.dataset.oid); });
   el.querySelectorAll('.deckrow [data-card]').forEach(n => { n.onclick = () => openCardSheet(id, n.closest('.deckrow').dataset.oid); });
 }

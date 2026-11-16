@@ -48,6 +48,10 @@ const SPAN_MIN_WIDTH = 0.85 * CARD_RATIO, SPAN_ROWS = 40, SPAN_OUTLIER_ROWS = 0.
 const SPAN_STRAIGHT = 0.010, SPAN_ROUGH = 0.12, SPAN_PARALLEL_DEG = 10.0, SPAN_EDGE_PX = 3;
 const SPAN_INNER = [0.3, 0.7], SPAN_LINE_STEP = 12.0, SPAN_LINE_SMEAR = 2, SPAN_LINE_ROWS = 0.85;
 const REFIT_MIN_FILL = 0.35, REFIT_MAX_FILL = 0.96;
+// side-fit fallback (detect.py FIT_*: runs only when no quad with a uniform ring was found)
+const FIT_RANGE = 24, FIT_SAMPLES = 32, FIT_SPAN = [0.08, 0.92], FIT_WIDTH = 2, FIT_AGREE_STEP = 3.0;
+const FIT_MIN_STEP = 6.0, FIT_MIN_AGREE = 0.6, FIT_ROUNDS = 3, FIT_SEEDS = 8, FIT_RING_DARK = 70.0;
+const FIT_CUT_REACH = 0.08, FIT_INNER = [0.02, 0.12], FIT_GROW = 1.15;
 
 // ---------------------------------------------------------------------------
 // small numeric helpers
@@ -322,9 +326,9 @@ function* candidateMasks(cv, grayBlur, rgbBlur) {
 // measuring a candidate on the image
 // ---------------------------------------------------------------------------
 // points along the middle part of each side and the unit normals pointing into the quad
-function sideFrames(q, count) {
-  const step = (SIDE_SPAN[1] - SIDE_SPAN[0]) / (count - 1);
-  const t = Array.from({ length: count }, (_, i) => f32(i === count - 1 ? SIDE_SPAN[1] : i * step + SIDE_SPAN[0]));
+function sideFrames(q, count, span = SIDE_SPAN) {
+  const step = (span[1] - span[0]) / (count - 1);
+  const t = Array.from({ length: count }, (_, i) => f32(i === count - 1 ? span[1] : i * step + span[0]));
   const points = [], normals = [];
   for (let s = 0; s < 4; s++) {
     const a = q[s], b = q[(s + 1) % 4], dx = f32(b[0] - a[0]), dy = f32(b[1] - a[1]);
@@ -690,12 +694,165 @@ function pointInConvex(pts, cx, cy) {   // pointPolygonTest(...) >= 0
 }
 
 // ---------------------------------------------------------------------------
+// side-fit fallback (detect.py _fit_quad / _fit_fallback)
+// ---------------------------------------------------------------------------
+// all lines a side may move to in one fit round (offset a at the first sample, b at the last)
+const FIT_A = [], FIT_B = [], FIT_INDEX = [];
+for (let a = 0; a <= 2 * FIT_RANGE; a++) for (let b = 0; b <= 2 * FIT_RANGE; b++) {
+  FIT_A.push(a); FIT_B.push(b);
+  FIT_INDEX.push(Int32Array.from({ length: FIT_SAMPLES }, (_, k) => rte(a + (b - a) * (k / (FIT_SAMPLES - 1)))));
+}
+const FIT_NLINES = FIT_A.length;
+const FIT_BUF = new Int16Array(FIT_SAMPLES);
+const sortedMedian = buf => { buf.sort(); const n = buf.length; return n % 2 ? buf[(n - 1) >> 1] : 0.5 * (buf[n / 2 - 1] + buf[n / 2]); };
+
+// one round of fitQuad -> [quad, steps[4], agrees[4]] or null
+function fitRound(q, gray, dark) {
+  const S = FIT_SAMPLES, R = FIT_RANGE, W = FIT_WIDTH, G = 2 * R + 2 * W + 1, C = 2 * R + 1;
+  const { points, normals } = sideFrames(q, S, FIT_SPAN);
+  const floor = FIT_MIN_STEP * FIT_MIN_AGREE, lines = [], steps = [], agrees = [];
+  for (let s = 0; s < 4; s++) {
+    const xs = new Float64Array(S * G), ys = new Float64Array(S * G);
+    for (let i = 0; i < S; i++) for (let g = 0; g < G; g++) {
+      const c = at(points[s][i], -R - W + g, normals[s]); xs[i * G + g] = c[0]; ys[i * G + g] = c[1];
+    }
+    const vals = sample(gray, xs, ys, S * G);
+    const signed = new Int16Array(S * C);   // column j = offset j - FIT_RANGE (inside minus outside)
+    for (let i = 0; i < S; i++) for (let j = 0; j < C; j++) signed[i * C + j] = vals[i * G + j + 2 * W] - vals[i * G + j];
+    let pick = -1, pickStrength = -1, pickMedian = 0, pickAgree = 0;
+    for (let li = 0; li < FIT_NLINES; li++) {
+      const idx = FIT_INDEX[li];
+      let pos = 0, neg = 0;
+      for (let i = 0; i < S; i++) {
+        const v = signed[i * C + idx[i]];
+        FIT_BUF[i] = v;
+        if (v >= FIT_AGREE_STEP) pos++; else if (v <= -FIT_AGREE_STEP) neg++;
+      }
+      const med = sortedMedian(FIT_BUF), agree = (med >= 0 ? pos : neg) / S;
+      let strength = Math.abs(med) * agree;
+      // dark border: only lines with the darker side inside (the outer edge of a black border)
+      if (dark && !(med < 0)) strength = 0.0;
+      if (strength > pickStrength) { pickStrength = strength; pick = li; pickMedian = med; pickAgree = agree; }
+    }
+    if (pickStrength < floor) return null;
+    const start = at(points[s][0], FIT_A[pick] - R, normals[s]), end = at(points[s][S - 1], FIT_B[pick] - R, normals[s]);
+    lines.push([start, [f32(end[0] - start[0]), f32(end[1] - start[1])]]);
+    steps.push(Math.abs(pickMedian)); agrees.push(pickAgree);
+  }
+  const fitted = cornersFromLines(lines, q, false);
+  if (!fitted || !isConvex(fitted)) return null;
+  return [fitted, steps, agrees];
+}
+
+// fit the four sides of a rough quad to the straight edges near them -> [quad, weakest step, weakest agreement] or null
+function fitQuad(q, gray, dark) {
+  let current = q, found = null;
+  for (let r = 0; r < FIT_ROUNDS; r++) {
+    const res = fitRound(current, gray, dark);
+    if (!res) return found;
+    const [fitted, steps, agrees] = res;
+    found = [fitted, Math.min(...steps), Math.min(...agrees)];
+    const moved = maxAbsDiff(fitted, current);
+    current = fitted;
+    if (moved < 1.0) break;
+  }
+  return found;
+}
+
+// per side: the strip just inside it (RING_DEPTHS) is dark (a black border)
+function darkSides(q, gray) {
+  const { points, normals } = sideFrames(q, SUPPORT_SAMPLES);
+  const short = Math.min(...quadSize(q));
+  const depths = RING_DEPTHS.map(d => f32(Math.max(2.0, f32(d * f32(short)))));
+  const out = [];
+  for (let s = 0; s < 4; s++) {
+    const n = SUPPORT_SAMPLES * depths.length, xs = new Float64Array(n), ys = new Float64Array(n);
+    let k = 0;
+    for (let i = 0; i < SUPPORT_SAMPLES; i++) for (const d of depths) { const c = at(points[s][i], d, normals[s]); xs[k] = c[0]; ys[k] = c[1]; k++; }
+    out.push(median(sample(gray, xs, ys, n)) <= FIT_RING_DARK);
+  }
+  return out;
+}
+
+// per side: a blob of a card cut by the frame edge that holds the quad's centre goes on beyond this side
+function cutSides(q, partials) {
+  const cut = [false, false, false, false];
+  const [cx, cy] = centroid(q);
+  const hulls = partials.filter(p => pointInConvex(p.hull, cx, cy)).map(p => p.hull);
+  if (!hulls.length) return cut;
+  const { points, normals } = sideFrames(q, 8), reach = FIT_CUT_REACH * Math.min(...quadSize(q));
+  for (let s = 0; s < 4; s++) for (const hull of hulls) {
+    let inside = 0;
+    for (const p of points[s]) if (pointInConvex(hull, f32(p[0] - f32(reach * normals[s][0])), f32(p[1] - f32(reach * normals[s][1])))) inside++;
+    if (inside >= 4) cut[s] = true;
+  }
+  return cut;
+}
+
+// number of sides with an edge parallel to them a border's width inside, lighter on its inner side
+function innerEdges(q, gray) {
+  const short = Math.min(...quadSize(q)), S = FIT_SAMPLES, W = FIT_WIDTH;
+  const start = Math.max(2.0, FIT_INNER[0] * short), stop = FIT_INNER[1] * short + 1.0;   // np.arange(start, stop, float32)
+  const nd = Math.max(0, Math.ceil(stop - start)), depths = Array.from({ length: nd }, (_, i) => f32(f32(start) + i));
+  const { points, normals } = sideFrames(q, S);
+  const floor = FIT_MIN_STEP * FIT_MIN_AGREE;
+  let count = 0;
+  for (let s = 0; s < 4; s++) {
+    const xs = new Float64Array(S * nd * 2), ys = new Float64Array(S * nd * 2);
+    for (let i = 0; i < S; i++) for (let d = 0; d < nd; d++) {
+      const a = at(points[s][i], f32(depths[d] - W), normals[s]), b = at(points[s][i], f32(depths[d] + W), normals[s]);
+      xs[(i * nd + d) * 2] = a[0]; ys[(i * nd + d) * 2] = a[1]; xs[(i * nd + d) * 2 + 1] = b[0]; ys[(i * nd + d) * 2 + 1] = b[1];
+    }
+    const v = sample(gray, xs, ys, S * nd * 2);
+    let top = 0;
+    const col = new Float64Array(S);
+    for (let d = 0; d < nd; d++) {
+      let agree = 0;
+      for (let i = 0; i < S; i++) { const x = v[(i * nd + d) * 2 + 1] - v[(i * nd + d) * 2]; col[i] = x; if (x >= FIT_AGREE_STEP) agree++; }
+      const med = median(col);
+      if (med > 0) top = Math.max(top, med * agree / S);
+    }
+    if (top >= floor) count++;
+  }
+  return count;
+}
+
+// side-fit fallback of searchCard -> [quad, mean edge support] or null (candidates sorted, inside the guide)
+function sideFitFallback(candidates, gray, rgb, imgArea, minAreaFrac, guidePx, partials) {
+  const { w, h } = gray, margin = 2 * FIT_WIDTH + 1, seen = [];
+  let best = null;
+  for (const [, seed] of candidates.slice(0, FIT_SEEDS)) {
+    for (const dark of [true, false]) {
+      const found = fitQuad(seed, gray, dark);
+      if (!found) continue;
+      const [quad, step, agree] = found;
+      if (step < FIT_MIN_STEP || agree < FIT_MIN_AGREE) continue;
+      if (seen.some(o => maxAbsDiff(quad, o) < SAME_QUAD_PX)) continue;
+      seen.push(quad);
+      // the whole card in the image (beyond its border the samples repeat the edge pixel)
+      const xsq = quad.map(p => p[0]), ysq = quad.map(p => p[1]);
+      if (Math.min(...xsq) < margin || Math.max(...xsq) > w - 1 - margin || Math.min(...ysq) < margin || Math.max(...ysq) > h - 1 - margin) continue;
+      if (guidePx && !centerInGuide(quad, guidePx)) continue;
+      const score = scoreQuad(quad, imgArea, minAreaFrac);
+      if (score === null) continue;
+      const [meanSupport, , ring] = measureQuad(quad, gray, rgb, false);
+      const ds = darkSides(quad, gray);
+      if (!(ring || (dark && ds.filter(Boolean).length >= 3)) || innerEdges(quad, gray) < 3) continue;
+      if (!ring && partials.length && cutSides(quad, partials).some((c, i) => c && !ds[i])) continue;
+      if (!best || score > best[0]) best = [score, quad, meanSupport];
+    }
+  }
+  return best ? [best[1], best[2]] : null;
+}
+
+// ---------------------------------------------------------------------------
 // search
 // ---------------------------------------------------------------------------
-// img: cv.Mat RGBA (or RGB / gray). opts: {guide, minAreaFrac, wantPartial, insideWarp, maxSide}
+// img: cv.Mat RGBA (or RGB / gray). opts: {guide, minAreaFrac, wantPartial, insideWarp, maxSide, fitFallback (default true;
+// the side-fit fallback costs ~0.1 s on a frame without a ringed quad: the live hint turns it off)}
 // -> {quad (tl,tr,br,bl in img px, portrait order) | null, partial ('cut_off'|'too_close'|null), support, ring}
 export function searchCard(cv, img, opts = {}) {
-  const { guide = null, minAreaFrac = MIN_AREA_FRAC, wantPartial = false, insideWarp = false, trace = null } = opts;
+  const { guide = null, minAreaFrac = MIN_AREA_FRAC, wantPartial = false, insideWarp = false, trace = null, fitFallback = true } = opts;
   if (!img || img.empty()) return { quad: null, partial: null, support: 0, ring: false };
   const h = img.rows, w = img.cols;
   const maxSide = Math.max(64, Math.trunc(opts.maxSide || DETECT_MAX_SIDE));
@@ -793,6 +950,19 @@ export function searchCard(cv, img, opts = {}) {
       candidates.sort((a, b) => b[0] - a[0]);
       for (const [fb, quad] of candidates.slice(0, MAX_CANDIDATES)) if (consider(quad, fb, 0)) break;
     }
+    // side-fit fallback (detect.py): no quad with a uniform ring found
+    if (fitFallback && !insideWarp && candidates.length && !(bestQuad && best[2])) {
+      const fitted = sideFitFallback(candidates, gimg, cimg, imgArea, minAreaFrac, guidePx, partials);
+      if (fitted) {
+        let take = !bestQuad;
+        if (!take) {
+          // the quad found lies in the fitted card and is clearly smaller: a part of the card
+          const [cx, cy] = centroid(bestQuad);
+          take = pointInConvex(fitted[0], cx, cy) && polyArea(fitted[0]) >= FIT_GROW * polyArea(bestQuad);
+        }
+        if (take) { bestQuad = fitted[0]; best = [0.0, fitted[1], true]; }
+      }
+    }
     let partial = null;
     if (wantPartial) {
       const hints = new Set(partials.map(p => p.hint));
@@ -803,10 +973,10 @@ export function searchCard(cv, img, opts = {}) {
   } finally { mats.forEach(m => m.delete()); }
 }
 
-export function findCardQuad(cv, img, guide = null) { return searchCard(cv, img, { guide }).quad; }
+export function findCardQuad(cv, img, guide = null, opts = {}) { return searchCard(cv, img, { ...opts, guide }).quad; }
 
-// second contour attempt restricted to the guide rectangle (plus a margin)
-export function findInGuide(cv, img, guide) {
+// second contour attempt restricted to the guide rectangle (plus a margin); opts as searchCard (fitFallback)
+export function findInGuide(cv, img, guide, opts = {}) {
   const gp = guideToPixels(img.cols, img.rows, guide);
   if (!gp) return null;
   const [x0, y0, x1, y1] = gp, mx = 0.15 * (x1 - x0), my = 0.15 * (y1 - y0);
@@ -815,7 +985,7 @@ export function findInGuide(cv, img, guide) {
   if (cx1 - cx0 < 20 || cy1 - cy0 < 20) return null;
   const roi = img.roi(new cv.Rect(cx0, cy0, cx1 - cx0, cy1 - cy0)), crop = new cv.Mat();
   roi.copyTo(crop); roi.delete();   // contiguous copy (the search reads .data)
-  const quad = findCardQuad(cv, crop);
+  const quad = findCardQuad(cv, crop, null, opts);
   crop.delete();
   return quad ? quad.map(([x, y]) => [x + cx0, y + cy0]) : null;
 }

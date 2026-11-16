@@ -7,14 +7,15 @@
 // - Card images from cards.scryfall.io: cache first in "kk-img" (cards seen once also show offline).
 // - Everything else (test set, dev pages, /log): straight to the network.
 
-const SHELL_CACHE = 'kk-shell-v10';
+const SHELL_CACHE = 'kk-shell-v17';
 const DATA_CACHE = 'kk-data';
 const IMG_CACHE = 'kk-img';
 const IMG_MAX = 3000;   // entries; the oldest are dropped beyond that (small images ~15 KB each)
 const SHELL = [
   './', 'index.html', 'hilfe.html', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
-  'js/app.js', 'js/quality.js', 'js/shutter.js', 'js/burst.js', 'js/engine.js', 'js/store.js', 'js/backup.js', 'js/live.js', 'js/help.js', 'js/prices.js', 'js/storage.js', 'js/storeui.js', 'js/commander.js', 'js/decks.js', 'js/deckui.js', 'js/typing.js', 'js/changelog.js',
+  'js/app.js', 'js/quality.js', 'js/shutter.js', 'js/burst.js', 'js/engine.js', 'js/store.js', 'js/backup.js', 'js/live.js', 'js/help.js', 'js/prices.js', 'js/storage.js', 'js/storeui.js', 'js/commander.js', 'js/decks.js', 'js/deckui.js', 'js/life.js', 'js/lifeui.js', 'js/typing.js', 'js/changelog.js', 'js/zubehoer.js', 'js/zaehler.js', 'js/migrate.js',
+  'img/zubehoer/huellen.webp', 'img/zubehoer/deckboxen.webp', 'img/zubehoer/ordner.webp', 'img/zubehoer/spieltisch.webp', 'img/zubehoer/wuerfel.webp',
   'js/detect.js', 'js/ocr.js', 'js/match.js', 'js/fuzz.js', 'js/arthash.js', 'js/pipeline.js',
 ];
 const DATA_PREFIXES = ['vendor/', 'models/', 'pack/'];
