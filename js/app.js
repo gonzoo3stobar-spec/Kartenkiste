@@ -1,5 +1,6 @@
 import { CaptureQuality } from './quality.js';
-import { shutterFeedback } from './shutter.js';
+import { shutterFeedback, resultFeedback } from './shutter.js';
+import { captureBurst } from './burst.js';
 // Kartenkiste app: scan -> add to the collection, collection list, backup file, help, first-start intro.
 // The engine (OpenCV, OCR, card data) loads from Cache Storage after the first start (engine.js); the collection lives in
 // IndexedDB (store.js). UI text German.
@@ -132,6 +133,9 @@ async function startCamera() {
     v.srcObject = stream;
     await v.play();
     if (epoch !== cameraEpoch || stream !== candidate) return false;
+    await boostResolution(candidate.getVideoTracks()[0]);   // best effort, never fails the stream
+    if (epoch !== cameraEpoch || stream !== candidate) return false;
+    setupCamTools(candidate.getVideoTracks()[0]);
     $('cam-start').hidden = true;
     $('scan-note').textContent = '';
     store.setMeta('cameraOk', true).catch(e => console.warn('camera preference', e));
@@ -143,6 +147,7 @@ async function startCamera() {
     return true;
   } catch (e) {
     candidate?.getTracks().forEach(t => t.stop());
+    resetCamTools();
     if (epoch !== cameraEpoch) return false;
     if (stream === candidate) stream = null;
     $('video').srcObject = null;
@@ -160,6 +165,7 @@ async function startCamera() {
 function stopCamera() {
   cameraEpoch++;
   live.stop();
+  resetCamTools();
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   $('video').srcObject = null;
   $('cam-start').hidden = false;
@@ -173,6 +179,75 @@ async function maybeStartCamera() {
 $('cam-start').onclick = () => startCamera();
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else maybeStartCamera(); });
 
+// ---- best resolution, zoom, torch (optional browser features: every call is guarded, a failure never blocks the camera) ----
+// Safari often delivers 1080x1920 for an ideal-4K request; the track capabilities tell what the sensor can do.
+async function boostResolution(track) {
+  try {
+    const caps = track?.getCapabilities?.();
+    const maxW = caps?.width?.max, maxH = caps?.height?.max;
+    if (!maxW || !maxH || !track.applyConstraints) return;
+    const px = () => { const st = track.getSettings?.() || {}; return (st.width || 0) * (st.height || 0); };
+    const start = track.getSettings?.() || {};
+    let bestPx = px(), best = { width: start.width, height: start.height };
+    if (bestPx >= maxW * maxH) return;
+    const long = Math.max(maxW, maxH), short = Math.min(maxW, maxH);
+    const portraitNow = (start.height || 0) >= (start.width || 0);
+    const pairs = portraitNow ? [[short, long], [long, short]] : [[long, short], [short, long]];
+    for (const [width, height] of pairs) {
+      try {
+        await track.applyConstraints({ width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 15, max: 24 } });
+        if (px() > bestPx) { bestPx = px(); const st = track.getSettings(); best = { width: st.width, height: st.height }; }
+      } catch (e) { console.warn('resolution try', width, height, e); }
+    }
+    const now = track.getSettings?.() || {};
+    if (best.width && (now.width !== best.width || now.height !== best.height)) {
+      try { await track.applyConstraints({ width: { ideal: best.width }, height: { ideal: best.height }, frameRate: { ideal: 15, max: 24 } }); } catch (e) { console.warn('resolution restore', e); }
+    }
+    const end = track.getSettings?.() || {};
+    sendLog('camera', { from: `${start.width}x${start.height}`, to: `${end.width}x${end.height}`, max: `${maxW}x${maxH}` });
+  } catch (e) { console.warn('boostResolution', e); }
+}
+const camTools = { track: null, zoomLevels: [], zoomIdx: 0, torch: false };
+function resetCamTools() {
+  Object.assign(camTools, { track: null, zoomLevels: [], zoomIdx: 0, torch: false });
+  $('zoom-btn').hidden = true; $('torch-btn').hidden = true;
+  $('zoom-btn').textContent = '1×';
+  $('torch-btn').setAttribute('aria-pressed', 'false');
+}
+function setupCamTools(track) {
+  resetCamTools();
+  try {
+    const caps = track?.getCapabilities?.();
+    if (!caps) return;
+    camTools.track = track;
+    if (caps.zoom && Number.isFinite(caps.zoom.max)) {
+      const lo = Math.max(1, caps.zoom.min || 1), hi = caps.zoom.max;
+      const levels = [lo, ...[2, 3].filter(z => z > lo && z <= hi + 0.01)];
+      if (levels.length > 1) { camTools.zoomLevels = levels; $('zoom-btn').hidden = false; }
+    }
+    if (caps.torch) $('torch-btn').hidden = false;
+  } catch (e) { console.warn('camera tools', e); }
+}
+$('zoom-btn').onclick = async () => {
+  const t = camTools;
+  if (!t.track || t.zoomLevels.length < 2) return;
+  const next = (t.zoomIdx + 1) % t.zoomLevels.length;
+  try {
+    await t.track.applyConstraints({ advanced: [{ zoom: t.zoomLevels[next] }] });
+    t.zoomIdx = next;
+    $('zoom-btn').textContent = Math.round(t.zoomLevels[next]) + '×';
+  } catch (e) { console.warn('zoom', e); }
+};
+$('torch-btn').onclick = async () => {
+  const t = camTools;
+  if (!t.track) return;
+  try {
+    await t.track.applyConstraints({ advanced: [{ torch: !t.torch }] });
+    t.torch = !t.torch;
+    $('torch-btn').setAttribute('aria-pressed', String(t.torch));
+  } catch (e) { console.warn('torch', e); }
+};
+
 function placeGuide() {
   const v = $('video'), g = $('guide');
   const fw = v.videoWidth, fh = v.videoHeight;
@@ -184,15 +259,61 @@ function placeGuide() {
 }
 addEventListener('resize', () => stream && placeGuide());
 $('video').addEventListener('loadedmetadata', () => { placeGuide(); updateShutter(); });
+$('video').addEventListener('resize', () => stream && placeGuide());
 $('video').addEventListener('loadeddata', updateShutter);
 
+// "Näher ran": a found card that covers less than this share of the guide rectangle's area (hint only, the shutter stays usable)
+const SMALL_CARD_RATIO = 0.45;
+// automatic trigger: quad still for this many ticks in a row (corner movement below AUTO_STILL_MOVE of the frame diagonal),
+// and after a scan the card must be gone for AUTO_REARM_TICKS ticks before the next automatic scan
+const AUTO_STILL_TICKS = 3, AUTO_STILL_MOVE = 0.015, AUTO_REARM_TICKS = 2;
+let hintState = 'idle', cardSmall = false, autoOn = false;
+const auto = { prev: null, still: 0, gone: 0, needGone: false };
+const quadArea = q => Math.abs(q.reduce((a, [x, y], i) => { const [x2, y2] = q[(i + 1) % q.length]; return a + x * y2 - x2 * y; }, 0)) / 2;
+function quadMove(a, b, fw, fh) {   // largest distance of a corner of b to the nearest corner of a, as share of the frame diagonal
+  const diag = Math.hypot(fw, fh);
+  return Math.max(...b.map(([x, y]) => Math.min(...a.map(([u, v]) => Math.hypot((x - u) * fw, (y - v) * fh))))) / diag;
+}
 function onHint(state) {
-  const h = $('hint');
-  $('guide').classList.toggle('found', state === 'found');
+  hintState = state;
+  if (state !== 'found') cardSmall = false;
+  if (state === 'idle') Object.assign(auto, { prev: null, still: 0, gone: 0 });
+  renderHint();
+}
+function renderHint() {
+  const h = $('hint'), state = hintState;
+  $('guide').classList.toggle('found', state === 'found' && !cardSmall);
   if (!ctx) { h.className = 'hint'; h.textContent = $('chip').textContent || 'Erkennung startet …'; return; }
-  if (state === 'found') { h.className = 'hint found'; h.textContent = 'Karte erkannt ✓ Jetzt auslösen'; }
+  if (state === 'found' && cardSmall) { h.className = 'hint near'; h.textContent = 'Näher ran: Die Karte soll den Rahmen füllen'; }
+  else if (state === 'found') { h.className = 'hint found'; h.textContent = 'Karte erkannt ✓ Jetzt auslösen'; }
   else { h.className = 'hint'; h.textContent = 'Karte in den Rahmen legen'; }
 }
+function onTick(found, quad) {
+  const v = $('video'), fw = v.videoWidth, fh = v.videoHeight;
+  let small = false;
+  if (found && quad && fw) {
+    const [x0, y0, x1, y1] = guideRect(fw, fh);
+    small = quadArea(quad) / ((x1 - x0) * (y1 - y0)) < SMALL_CARD_RATIO;
+  }
+  if (small !== cardSmall) { cardSmall = small; renderHint(); }
+  // automatic trigger
+  if (!found || !quad) {
+    auto.prev = null; auto.still = 0;
+    if (++auto.gone >= AUTO_REARM_TICKS) auto.needGone = false;
+    return;
+  }
+  auto.gone = 0;
+  const move = auto.prev ? quadMove(auto.prev, quad, fw, fh) : Infinity;
+  auto.prev = quad;
+  auto.still = move < AUTO_STILL_MOVE ? auto.still + 1 : 0;
+  if (!autoOn || auto.needGone || small || scanning || !$('sheet').hidden || !$('intro').hidden || current !== 'scan') return;
+  if (auto.still >= AUTO_STILL_TICKS) { auto.still = 0; shoot(true); }
+}
+live.onTick = onTick;
+$('auto-scan').onchange = e => {
+  autoOn = e.target.checked;
+  store.setMeta('autoScan', autoOn).catch(err => console.warn('autoScan preference', err));
+};
 function updateShutter() { const v = $('video'); $('shutter').disabled = !(ctx && stream && v.readyState >= 2 && v.videoWidth && v.videoHeight) || scanning; }
 
 // ---- scanning ---------------------------------------------------------------------------------------------------------
@@ -207,28 +328,57 @@ async function scanFrame() {
   try {
     $('cam').classList.add('busy');
     c = document.createElement('canvas');
-    let copyMs = 0, pixels = 0, feedbackSent = false;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const size = captureQuality.size(v.videoWidth, v.videoHeight);
-      pixels = size.width * size.height;
+    let copyMs = 0, pixels = 0, feedbackSent = false, winner = null, burstMs = 0;
+    // burst: a few frames, keep the sharpest one without glare on the title (falls back to one plain frame on any problem)
+    if (typeof createImageBitmap === 'function' && !params.get('noburst')) {
       try {
-        const t = performance.now();
-        c.width = size.width; c.height = size.height;
-        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        copyMs = performance.now() - t;
-        if (!feedbackSent) { shutterFeedback(v); feedbackSent = true; }
-        await new Promise(resolve => setTimeout(resolve, 0));
-        if (epoch !== cameraEpoch || document.hidden || current !== 'scan') return null;
-        const readStart = performance.now();
-        src = cv.imread(c);
-        copyMs += performance.now() - readStart;
-        break;
+        const g0 = guideRect(v.videoWidth, v.videoHeight);
+        const q = live.state === 'found' && live.quad ? live.quad : null;
+        const xs = q ? q.map(p => p[0]) : [], ys = q ? q.map(p => p[1]) : [];
+        const region = q ? [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(1, Math.max(...xs)), Math.min(1, Math.max(...ys))] : g0;
+        winner = await captureBurst(v, { size: captureQuality.size(v.videoWidth, v.videoHeight), region, alive: () => epoch === cameraEpoch && !document.hidden && current === 'scan',
+          onFirst: () => { shutterFeedback(v); feedbackSent = true; } });
+        if (winner) burstMs = winner.ms;
+        if (winner) sendLog('burst', { scores: winner.scores, picked: winner.index });
       } catch (e) {
-        const allocationError = e instanceof RangeError || /memory|allocat|enlarge/i.test(String(e?.message || e));
-        if (attempt || !allocationError || !captureQuality.lower(pixels)) throw e;
-        c.width = c.height = 0;
-        toast('Die Bildgröße wurde an den verfügbaren Speicher angepasst.');
+        console.warn('burst capture, using a single frame', e);
+        winner = null;
       }
+      if (epoch !== cameraEpoch || document.hidden || current !== 'scan') { try { winner?.bitmap.close(); } catch { /* */ } return null; }
+    }
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const size = captureQuality.size(v.videoWidth, v.videoHeight);
+        pixels = size.width * size.height;
+        try {
+          const t = performance.now();
+          c.width = size.width; c.height = size.height;
+          const g = c.getContext('2d');
+          let drew = false;
+          if (winner) {
+            try { g.drawImage(winner.bitmap, 0, 0, c.width, c.height); drew = true; } catch (e) { console.warn('burst draw, using a single frame', e); }
+            try { winner.bitmap.close(); } catch { /* */ }
+            winner = null;
+          }
+          if (!drew) g.drawImage(v, 0, 0, c.width, c.height);
+          copyMs = burstMs + performance.now() - t;
+          if (!feedbackSent) { shutterFeedback(v); feedbackSent = true; }
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (epoch !== cameraEpoch || document.hidden || current !== 'scan') return null;
+          const readStart = performance.now();
+          src = cv.imread(c);
+          copyMs += performance.now() - readStart;
+          break;
+        } catch (e) {
+          const allocationError = e instanceof RangeError || /memory|allocat|enlarge/i.test(String(e?.message || e));
+          if (attempt || !allocationError || !captureQuality.lower(pixels)) throw e;
+          c.width = c.height = 0;
+          burstMs = 0;
+          toast('Die Bildgröße wurde an den verfügbaren Speicher angepasst.');
+        }
+      }
+    } finally {
+      try { winner?.bitmap.close(); } catch { /* */ }
     }
     r = await recognize(ctx, { src, guide: guideRect(src.cols, src.rows), keepWarp: logEnabled });
     captureQuality.record(pixels, v.videoWidth * v.videoHeight, copyMs, r.confidence);
@@ -247,10 +397,17 @@ async function scanFrame() {
     live.pause(false);
   }
 }
-$('shutter').onclick = async () => {
+// one path for the shutter button and the automatic trigger; a card that was just scanned is not scanned again by the
+// automatic until it has left the picture (auto.needGone)
+async function shoot(fromAuto = false) {
+  if (scanning) return;
+  auto.needGone = true; auto.gone = 0; auto.still = 0;
+  if (fromAuto) sendLog('autoscan-fire', { ticks: live.ticks });
   const r = await scanFrame();
+  if (window.__kk) window.__kk.scans++;
   if (r) { live.pause(true); showResult(r); }
-};
+}
+$('shutter').onclick = () => shoot();
 
 function cardOf(i) {
   const row = ctx.db.row(i);
@@ -262,6 +419,7 @@ function cardOf(i) {
 // result sheet: the best card (or the one picked by hand) with add / other version / discard
 function showResult(r) {
   const best = r.detected && r.candidates?.length && r.confidence !== 'none' ? r.candidates[0] : null;
+  resultFeedback(best ? 'ok' : 'fail', $('cam'));
   if (!best) {
     const b = openSheet(`<h2>Keine Karte erkannt</h2>
       <p>${r.detected ? 'Die App hat eine Karte gefunden, aber nicht lesen können.' : 'Die App hat im Bild keine Karte gefunden.'}
@@ -721,6 +879,7 @@ async function devHooks() {
   if (!fake) return;
   await store.setMeta('introDone', true);
   await store.setMeta('cameraOk', true);
+  if (params.get('autotrigger')) { await store.setMeta('autoScan', true); autoOn = true; }   // headless test of the automatic trigger
   const imgs = await Promise.all(fake.split(',').map(async u => { const i = new Image(); i.src = u; await i.decode(); return i; }));
   const c = document.createElement('canvas'); c.width = imgs[0].width; c.height = imgs[0].height;
   const g = c.getContext('2d');
@@ -729,6 +888,7 @@ async function devHooks() {
   paint();
   setInterval(paint, 100);
   fakeFrame = { count: imgs.length, names: fake.split(','), set: n => { k = n; paint(); } };
+  window.__kk = { fakeFrame, scans: 0, closeSheet: () => closeSheet(true), state: () => ({ hint: hintState, small: cardSmall, scanning, sheet: !$('sheet').hidden, auto: { ...auto }, ticks: live.ticks, autoOn }) };
   navigator.mediaDevices.getUserMedia = async () => c.captureStream(10);
 }
 async function autoscan() {
@@ -764,6 +924,8 @@ async function init() {
   initDeckUi({ openSheet, closeSheet, toast, esc, imgUrl, cardOf, show, scanDeck, setScanDeck, addToCollection });
   scanDeckId = await store.getMeta('scanDeck', null);
   renderScanDeck();
+  autoOn = autoOn || (await store.getMeta('autoScan', false)) === true;
+  $('auto-scan').checked = autoOn;
   const introDone = await store.getMeta('introDone', false);
   if (!introDone || params.get('intro')) showIntro();
   else if (!store.items.size) emptyStartBanner();

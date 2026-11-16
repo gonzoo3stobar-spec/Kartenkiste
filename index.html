@@ -30,6 +30,10 @@
       <canvas id="overlay"></canvas>
       <div id="guide"></div>
       <div id="hint" class="hint" hidden></div>
+      <div class="cam-tools">
+        <button id="zoom-btn" class="cam-tool" hidden aria-label="Vergrößern">1×</button>
+        <button id="torch-btn" class="cam-tool" hidden aria-pressed="false">Licht</button>
+      </div>
       <button id="cam-start" class="cam-start">Kamera starten</button>
     </div>
     <div class="shutter-row">
@@ -37,6 +41,7 @@
       <button id="shutter" class="shutter" disabled aria-label="Scannen"><span></span></button>
       <button id="go-coll" class="ghost">Sammlung</button>
     </div>
+    <label class="auto-row"><input type="checkbox" id="auto-scan"><span>Automatik: Die App scannt von selbst, sobald die Karte ruhig im Rahmen liegt.</span></label>
     <div id="scan-deck" class="scan-deck" hidden></div>
     <p id="scan-note" class="small center"></p>
   </section>

@@ -4,6 +4,17 @@
 
 export const RELEASES = [
   {
+    id: '2026-11-16-scan',
+    date: '16. November 2026',
+    title: 'Schärfere Scans und mehr Hilfe an der Kamera',
+    points: [
+      'Die Kamera nimmt jetzt mehrere Bilder kurz hintereinander auf und nimmt das schärfste, am besten ohne Spiegelung auf dem Kartennamen.',
+      'Du kannst nah heranzoomen und, wenn dein Handy es kann, das Licht einschalten. Liegt die Karte zu weit weg, sagt dir die App, dass du näher ran sollst.',
+      'Sobald das Ergebnis da ist, spürst und hörst du es: ein heller Ton und grünes Blinken bei einer erkannten Karte, ein tiefer Ton und rotes Blinken sonst.',
+      'Neu ist ein Schalter „Automatik“. Er ist zuerst aus. Wenn du ihn einschaltest, scannt die App von selbst, sobald die Karte ruhig im Rahmen liegt.',
+    ],
+  },
+  {
     id: '2026-11-11-stability',
     date: '11. November 2026',
     title: 'Stabiler scannen auf dem Handy',

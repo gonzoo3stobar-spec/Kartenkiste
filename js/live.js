@@ -12,6 +12,7 @@ export class LiveHint {
   /** video: <video>, overlay: <canvas> over it, onState(state) with state = 'found' | 'searching' | 'idle' */
   constructor(video, overlay, onState) {
     this.video = video; this.overlay = overlay; this.onState = onState;
+    this.onTick = null;   // optional (found, quad in frame fractions | null) after every search
     this.cv = null; this.running = false; this.paused = false; this.timer = 0;
     this.canvas = document.createElement('canvas');
     this.hits = 0; this.state = 'idle'; this.lastMs = 0; this.quad = null;
@@ -55,6 +56,7 @@ export class LiveHint {
     const found = this.hits >= STABLE;
     this.draw(this.quad, found);
     this.set(found ? 'found' : 'searching');
+    try { this.onTick?.(found, this.quad); } catch (e) { console.warn('live onTick', e); }
   }
 
   /** outline over the cover-fitted video */
