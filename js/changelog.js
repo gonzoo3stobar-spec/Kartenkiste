@@ -4,6 +4,27 @@
 
 export const RELEASES = [
   {
+    id: '2026-12-03-import',
+    date: '3. Dezember 2026',
+    title: 'Import, Export, Zustand und Notizen',
+    points: [
+      'Deine Sammlung aus Moxfield oder ManaBox kannst du jetzt als CSV-Datei einlesen. Den Knopf „Import und Export“ findest du in der Sammlung.',
+      'Dort speicherst du deine Sammlung auch als CSV-Datei, um sie in einer anderen App zu öffnen.',
+      'Bei jeder Karte kannst du den Zustand nach der Skala von Cardmarket und eine Notiz eintragen, zum Beispiel „signiert“. Beides ist freiwillig.',
+      'Im Deck gibt es den Knopf „Deckliste kopieren“. Damit verschickst du ein Deck als Text oder fügst es bei Moxfield ein.',
+    ],
+  },
+  {
+    id: '2026-12-03-filter',
+    date: '3. Dezember 2026',
+    title: 'Sammlung filtern und sortieren',
+    points: [
+      'In der Sammlung gibt es jetzt den Knopf „Filter“. Damit zeigst du zum Beispiel nur grüne Karten, nur Kreaturen oder nur ein bestimmtes Fach.',
+      'Unter „Passt in ein Deck mit den Farben“ wählst du die Farben deines Commanders und siehst sofort, welche deiner Karten in das Deck dürfen.',
+      'Daneben kannst du die Liste anders sortieren, etwa nach Name, Preis oder Fach. Die App merkt sich deine Auswahl.',
+    ],
+  },
+  {
     id: '2026-12-03-discord',
     date: '3. Dezember 2026',
     title: 'Die Kartenkiste im Discord',

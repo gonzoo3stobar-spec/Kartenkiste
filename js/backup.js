@@ -3,6 +3,8 @@
 // browser accepts the file there (navigator.canShare), otherwise it is offered as a download. Restoring reads the file
 // through the normal file picker and replaces the collection.
 //
+// Version 5 (2026-12-03) adds per copy cond (condition, store.CONDS) and note. A file is only written as version 5 when a copy
+// carries one of them, so older apps still load every backup that has nothing they would lose.
 // Version 4 (2026-11-16) adds games [{id, at, deckId, deckName, result, players, minutes, life}] (life counter, store.js); older files have none and
 // loading them keeps the games already on the phone.
 // Version 2 (2026-11-06) adds per card oracle_id and copies [{id, h, b, at, s}] (place and "Einsortieren" state, see
@@ -10,7 +12,7 @@
 // {oracle_id: role} ("Aufgabe ändern"), and per card proxy (0/1). Version 1 files still load: their cards lie on the pile
 // without a place.
 
-import { items, decks, games, keyOf, newCopy } from './store.js';
+import { items, decks, games, keyOf, newCopy, CONDS, cleanNote } from './store.js';
 import { getSettings, getVerdicts, getOverrides, ROLE_KEYS, ALL_KEYS } from './storage.js';
 
 export const FORMAT = 'kartenkiste-backup';
@@ -25,9 +27,10 @@ export function backupFile() {
     card_id: e.card_id, name: e.name, printed_name: e.printed_name, set_code: e.set_code, collector_number: e.collector_number,
     lang: e.lang, foil: e.foil, proxy: e.proxy ? 1 : 0, qty: e.qty, added: e.added, updated: e.updated, oracle_id: e.oracle_id || null,
     ...(e.gone ? { gone: e.gone } : {}),   // Scryfall deleted the card id (migrate.js); older app versions ignore the field
-    copies: e.copies.map(c => ({ id: c.id, h: c.h || null, b: c.b ? 1 : 0, at: c.at, s: c.s || null })),
+    copies: e.copies.map(c => ({ id: c.id, h: c.h || null, b: c.b ? 1 : 0, at: c.at, s: c.s || null, ...(c.cond ? { cond: c.cond } : {}), ...(c.note ? { note: c.note } : {}) })),
   }));
-  const body = { format: FORMAT, version: 4, app: 'Kartenkiste', exported: new Date().toISOString(), entries: cards.length,
+  const info = cards.some(e => e.copies.some(c => c.cond || c.note));
+  const body = { format: FORMAT, version: info ? 5 : 4, app: 'Kartenkiste', exported: new Date().toISOString(), entries: cards.length,
     copies: cards.reduce((s, c) => s + c.qty, 0), storage: getSettings(), verdicts: getVerdicts(), roleOverrides: getOverrides(),
     decks: [...decks.values()].map(d => ({ id: d.id, name: d.name, created: d.created, updated: d.updated, commanders: d.commanders, cards: d.cards })),
     games: [...games.values()].map(g => ({ id: g.id, at: g.at, deckId: g.deckId, deckName: g.deckName, result: g.result, players: g.players, minutes: g.minutes, life: g.life })), cards };
@@ -38,12 +41,13 @@ export function backupFile() {
  * Save the backup. Must be called directly from a tap handler (no await before it).
  * -> Promise<'shared' | 'downloaded' | 'cancelled'>
  */
-export function saveBackup() {
-  const file = backupFile();
+export function saveBackup() { return shareFile(backupFile(), 'Kartenkiste-Sicherung'); }
+/** hands a file to the share sheet, or downloads it where the browser cannot share files (same rule: straight from the tap) */
+export function shareFile(file, title) {
   let canShare = false;
   try { canShare = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] })); } catch { canShare = false; }
   if (!canShare) { download(file); return Promise.resolve('downloaded'); }
-  return navigator.share({ files: [file], title: 'Kartenkiste-Sicherung' }).then(() => 'shared', e => {
+  return navigator.share({ files: [file], title }).then(() => 'shared', e => {
     if (e && e.name === 'AbortError') return 'cancelled';
     console.warn('share failed, download instead', e);
     download(file);
@@ -70,7 +74,7 @@ function readCopies(raw, qty, added) {
     if (!c || typeof c !== 'object' || out.length >= qty) continue;
     const base = newCopy(isoOr(c.at, added));
     out.push({ id: typeof c.id === 'string' && c.id.length <= 40 ? c.id : base.id, h: typeof c.h === 'string' && HOME.test(c.h) ? c.h : null,
-      b: c.b ? 1 : 0, at: base.at, s: c.s ? isoOr(c.s, null) : null });
+      b: c.b ? 1 : 0, at: base.at, s: c.s ? isoOr(c.s, null) : null, ...(CONDS.includes(c.cond) ? { cond: c.cond } : {}), ...(cleanNote(c.note) ? { note: cleanNote(c.note) } : {}) });
   }
   while (out.length < qty) out.push(newCopy(added));
   return out;
@@ -126,7 +130,7 @@ export async function readBackup(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { throw new Error('Die Datei ist keine Kartenkiste-Sicherung (kein JSON).'); }
   if (!data || data.format !== FORMAT || !Array.isArray(data.cards)) throw new Error('Die Datei ist keine Kartenkiste-Sicherung.');
-  if (data.version > 4) throw new Error('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
+  if (data.version > 5) throw new Error('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
   // Validate before creating per-copy objects: Infinity or huge quantities can freeze the UI.
   const MAX_COPIES = 100000;
   let total = 0;

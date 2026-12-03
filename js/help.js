@@ -96,6 +96,30 @@ export function helpHtml({ inApp = false } = {}) {
   <p>Eine nachgedruckte Karte markierst du in der Karte als <b>Proxy</b>. Sie zählt dann als Karte, aber nicht zum Wert, und
   die App schlägt sie nie für den Ordner oder Bulk vor.</p>
 
+  <h2>Sammlung filtern und sortieren</h2>
+  <p>Im Suchfeld der Sammlung tippst du den Namen einer Karte auf Deutsch oder Englisch ein. Mit dem Kürzel eines Sets
+  bekommst du alle Karten aus diesem Set. Mit <b>„Filter“</b> grenzt du die Liste ein, zum Beispiel auf eine Farbe, einen Kartentyp, eine Aufgabe oder ein Fach.
+  Wählst du in einer Gruppe mehrere Punkte, zeigt die App alle Karten, die zu einem davon passen. Wählst du in zwei Gruppen
+  etwas aus, müssen beide Bedingungen stimmen, „Rot“ und „Kreaturen“ zeigt also nur rote Kreaturen.</p>
+  <p>Unter <b>„Passt in ein Deck mit den Farben“</b> tippst du die Farben deines Commanders an. Die App zeigt dann jede deiner
+  Karten, die du in dieses Deck legen darfst. Über „Sortieren“ ordnest du die Liste nach Name, Farbe, Preis, Anzahl, Set oder
+  Fach. Die App merkt sich Filter und Sortierung, bis du sie änderst.</p>
+
+  <h2>Zustand und Notiz</h2>
+  <p>Tippst du in der Sammlung auf eine Karte, findest du dort den Kasten <b>„Zustand und Notiz“</b>. Den Zustand wählst du
+  nach der Skala von Cardmarket, von Mint bis Poor. In die Notiz schreibst du, was du dir zu der Karte merken willst, zum
+  Beispiel „signiert“ oder „von Tom geliehen“. Hast du eine Karte mehrmals, bekommt jedes Exemplar seine eigene Zeile.
+  Beides ist freiwillig. Die Suche findet auch Notizen, und im Filter kannst du nach dem Zustand auswählen, sobald du ihn
+  bei einer Karte eingetragen hast.</p>
+
+  <h2>Import und Export</h2>
+  <p>Führst du deine Sammlung schon in Moxfield oder ManaBox, musst du nichts neu scannen. Exportiere sie dort als CSV-Datei
+  und tippe in der Sammlung auf <b>„Import und Export“</b>. Die App zeigt dir zuerst, welche Karten sie gefunden hat, und
+  speichert erst nach deinem Tipp auf „hinzufügen“. Die Karten kommen zu deiner Sammlung dazu und liegen danach bei „Einsortieren“.</p>
+  <p>Umgekehrt speichert die Kartenkiste deine Sammlung als CSV-Datei im Format von Moxfield. In einer solchen Datei steht bei
+  jeder Karte „Near Mint“, solange niemand einen Zustand gewählt hat. Die Kartenkiste übernimmt deshalb nur Zustände, die davon
+  abweichen. Ein Deck gibst du im Deck über „Deckliste kopieren“ als Text weiter.</p>
+
   <h2>Karten eintippen</h2>
   <p>Wenn eine Karte nicht erkannt wird, tippst du den Namen ein, ab zwei Buchstaben auf Deutsch oder Englisch. Danach wählst du
   Edition, Sprache, Anzahl, Foil und Proxy. Mit „Liste einfügen“ trägst du viele Karten auf einmal ein, eine pro Zeile, zum

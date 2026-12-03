@@ -17,7 +17,7 @@ const byNewest = (a, b) => (b.rel || '').localeCompare(a.rel || '') || a.collect
 export function ownedOf(oid) { let n = 0; for (const e of store.items.values()) if (e.oracle_id === oid) n += e.qty; return n; }
 
 /** all printings of an oracle index as cards, newest first, real cards only */
-function printingsOf(oi) {
+export function printingsOf(oi) {
   const ctx = h.ctx();
   const all = ctx.db.printingsOf(oi).map(h.cardOf);
   const real = all.filter(c => !NON_CARD.has(ctx.db.row(c.i).layout));

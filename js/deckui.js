@@ -46,6 +46,25 @@ function openBuySheet(id) {
     h.toast('Markiert. Tippe auf „Kopieren“, um die Liste zu übernehmen.');
   };
 }
+/** the deck as text for other apps and sites: "Commander" and "Deck" blocks with English names, one card per line
+ *  (Moxfield, Archidekt and Arena read it, and so does "Liste einfügen" here) */
+export function deckText(d) {
+  const main = [...d.cards].sort((a, b) => a.name.localeCompare(b.name, 'en')).map(c => `${c.qty} ${c.name}`);
+  return (d.commanders.length ? `Commander\n${d.commanders.map(c => `1 ${c.name}`).join('\n')}\n\nDeck\n` : '') + main.join('\n');
+}
+function openExportSheet(id) {
+  const d = store.decks.get(id), text = deckText(d), esc = h.esc;
+  const b = h.openSheet(`<h2>Deckliste</h2>
+    <p class="small">Das ist „${esc(d.name)}“ als Text mit englischen Kartennamen. So kannst du das Deck verschicken oder bei Moxfield,
+    Archidekt und in anderen Apps einfügen. In der Kartenkiste liest „Eintippen“ → „Liste einfügen“ die Liste wieder ein.</p>
+    <textarea class="buylist" rows="10" readonly>${esc(text)}</textarea>
+    <div class="buttons"><button class="primary" data-act="copy">Liste kopieren</button></div>`);
+  b.querySelector('[data-act=copy]').onclick = async () => {
+    if (await copyText(text)) { h.toast('Deckliste kopiert.'); return; }
+    const t = b.querySelector('.buylist'); t.focus(); t.select();
+    h.toast('Markiert. Tippe auf „Kopieren“, um die Liste zu übernehmen.');
+  };
+}
 export const currentDeck = () => openId;
 
 export function renderDecks() {
@@ -144,7 +163,7 @@ function deckHtml(id) {
       ${groups.get(t).sort((a, b) => (a.card.printed_name || a.card.name).localeCompare(b.card.printed_name || b.card.name, 'de')).map(rowHtml).join('')}</div>`).join('')}
     ${d.cards.length ? '' : '<p class="empty">Noch keine Karten im Deck.</p>'}
     ${statsHtml(s)}
-    <div class="buttons"><button class="danger" data-act="delete">Deck löschen</button></div>`;
+    <div class="buttons">${d.cards.length || d.commanders.length ? '<button data-act="export">Deckliste kopieren</button>' : ''}<button class="danger" data-act="delete">Deck löschen</button></div>`;
 }
 function bindDeck(el) {
   const id = openId, esc = h.esc;
@@ -171,6 +190,7 @@ function bindDeck(el) {
     add: (card, o) => addCardTo(id, card, { ...o, commander: true }) });
   q('[data-act=coll]').onclick = () => openCollectionPicker(id);
   const buy = q('[data-act=buy]'); if (buy) buy.onclick = () => openBuySheet(id);
+  const exp = q('[data-act=export]'); if (exp) exp.onclick = () => openExportSheet(id);
   el.querySelectorAll('[data-act=uncmd]').forEach(b => { b.onclick = () => dk.removeCommander(id, b.dataset.oid); });
   el.querySelectorAll('.deckrow [data-card]').forEach(n => { n.onclick = () => openCardSheet(id, n.closest('.deckrow').dataset.oid); });
 }

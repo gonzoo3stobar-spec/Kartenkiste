@@ -353,13 +353,44 @@ export function entryBox(entry) {
   return `<div class="box store-box">
     ${st.getSettings().system === 'role' ? `<div class="line"><b>Aufgabe</b> ${roleSel}</div>` : ''}
     <div class="line"><b>Liegt in</b> ${esc(st.placesText(entry))}</div>
-    ${acts.join('')}</div>`;
+    ${acts.join('')}</div>
+    ${copyInfoBox(entry)}`;
+}
+/** condition and note of every copy; closed until one of them is filled in (most people never need it) */
+const usedText = copies => { const n = copies.filter(c => c.cond || c.note).length; return !n ? 'nichts eingetragen' : copies.length > 1 ? `bei ${n} von ${copies.length} Exemplaren` : ''; };
+function copyInfoBox(entry) {
+  const esc = ui.esc, copies = entry.copies;
+  const used = copies.filter(c => c.cond || c.note).length;
+  const many = copies.length > 1;
+  return `<details class="box cinfo"${used ? ' open' : ''}>
+    <summary><b>Zustand und Notiz</b> <span class="small" data-used>${usedText(copies)}</span></summary>
+    <p class="small">Der Zustand folgt der Skala von Cardmarket. ${many ? 'Jedes Exemplar hat seine eigene Zeile.' : ''}</p>
+    ${copies.map((c, i) => `<div class="crow" data-id="${esc(c.id)}">
+      ${many ? `<div class="small">Exemplar ${i + 1} · ${esc(st.placeName(c))}</div>` : ''}
+      <select data-cond aria-label="Zustand${many ? ' von Exemplar ' + (i + 1) : ''}"><option value="">Zustand: keine Angabe</option>${store.CONDS.map(k =>
+        `<option value="${k}"${c.cond === k ? ' selected' : ''}>${esc(store.COND_LABELS[k])} (${k})</option>`).join('')}</select>
+      <input type="text" data-note maxlength="${store.NOTE_MAX}" placeholder="Notiz, zum Beispiel „signiert“" value="${esc(c.note || '')}" autocomplete="off" enterkeyhint="done" aria-label="Notiz${many ? ' zu Exemplar ' + (i + 1) : ''}">
+    </div>`).join('')}
+  </details>`;
 }
 /** wires the box; redraw(newKey) re-opens the card sheet */
 export function bindEntryBox(root, key, redraw) {
   const box = root.querySelector('.store-box');
   if (!box) return;
   const entry = () => store.items.get(key);
+  // condition / note: saved as soon as the field changes; the sheet is not redrawn (the keyboard and the open box stay)
+  root.querySelector('.cinfo')?.addEventListener('change', async ev => {
+    const row = ev.target.closest('.crow');
+    if (!row) return;
+    const info = ev.target.matches('[data-cond]') ? { cond: ev.target.value || null } : ev.target.matches('[data-note]') ? { note: ev.target.value } : null;
+    if (!info) return;
+    const e = await store.setCopyInfo(key, row.dataset.id, info);
+    const usedEl = root.querySelector('.cinfo [data-used]');
+    if (e && usedEl) usedEl.textContent = usedText(e.copies);
+    if ('note' in info) ev.target.value = store.cleanNote(ev.target.value);
+    ui.toast('cond' in info ? (info.cond ? `Zustand gespeichert: ${ui.esc(store.COND_LABELS[info.cond])}.` : 'Zustand entfernt.') : (store.cleanNote(info.note) ? 'Notiz gespeichert.' : 'Notiz entfernt.'), { ms: 1800 });
+  });
+  root.querySelector('.cinfo')?.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('[data-note]')) ev.target.blur(); });
   box.querySelector('[data-role]')?.addEventListener('change', async ev => {
     const e = entry();
     sectionToast(await st.setRole(e.oracle_id, ev.target.value), `Aufgabe von „${ui.esc(st.displayName(e))}“: ${ui.esc(st.ROLE_LABELS[ev.target.value])}. Die Karte liegt jetzt bei „Einsortieren“.`);

@@ -10,6 +10,8 @@
 //          b  1 = lies in the binder ("Ordner"; the home section is kept for when it comes out again)
 //          at when the copy was added or last put on the pile (ISO); s when it was ticked off in "Einsortieren" (null:
 //          still on the pile of cards to put away)
+//          cond condition on the Cardmarket scale (CONDS), note free text up to NOTE_MAX; both only present when the
+//          person entered them (setCopyInfo)
 // meta:  { key, value }   introDone, lastBackup (ISO), addedSinceBackup, firstUnsavedAt (ISO), cameraOk, persisted, prices,
 //          storage {capacity, binderMin}, verdicts {oracle_id: ISO} ("Behalten"), roleOverrides {oracle_id: role key}
 
@@ -56,6 +58,16 @@ let copySeq = 0;
 export const copyId = () => Date.now().toString(36) + (copySeq++ % 1296).toString(36).padStart(2, '0') + Math.random().toString(36).slice(2, 5);
 export const newCopy = (at = new Date().toISOString()) => ({ id: copyId(), h: null, b: 0, at, s: null });
 
+/** condition of a copy, Cardmarket scale (the app is German and sends people to Cardmarket); best first */
+export const CONDS = ['MT', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'];
+export const COND_LABELS = { MT: 'Mint', NM: 'Near Mint', EX: 'Excellent', GD: 'Good', LP: 'Light Played', PL: 'Played', PO: 'Poor' };
+export const NOTE_MAX = 120;
+export const cleanNote = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX) : '');
+const hasInfo = c => (c.cond || c.note ? 1 : 0);
+/** the conditions an entry holds, best first, and its notes (for list rows, filter and search) */
+export const condsOf = e => CONDS.filter(k => e.copies.some(c => c.cond === k));
+export const notesOf = e => e.copies.map(c => c.note).filter(Boolean);
+
 /** makes sure an entry has oracle_id and exactly qty copies (old entries, old backups) */
 export function normalize(e) {
   const copies = Array.isArray(e.copies) ? e.copies.filter(c => c && typeof c === 'object') : [];
@@ -63,9 +75,9 @@ export function normalize(e) {
   if (copies.length > e.qty) dropCopies(copies, copies.length - e.qty);
   return { ...e, oracle_id: e.oracle_id || null, proxy: e.proxy ? 1 : 0, copies };
 }
-/** removes n copies: the newest ones still on the pile first, then the newest */
+/** removes n copies: copies without condition and note first, among them the newest still on the pile, then the newest */
 function dropCopies(copies, n) {
-  const order = copies.map((c, i) => i).sort((a, b) => ((copies[a].s ? 1 : 0) - (copies[b].s ? 1 : 0)) || String(copies[b].at).localeCompare(String(copies[a].at)));
+  const order = copies.map((c, i) => i).sort((a, b) => (hasInfo(copies[a]) - hasInfo(copies[b])) || ((copies[a].s ? 1 : 0) - (copies[b].s ? 1 : 0)) || String(copies[b].at).localeCompare(String(copies[a].at)));
   const gone = new Set(order.slice(0, n));
   const keep = copies.filter((c, i) => !gone.has(i));
   copies.length = 0;
@@ -125,6 +137,34 @@ export async function addCard(card, { foil = 0, qty = 1 } = {}) {
   await countUnsaved(qty);
   changed();
   return e;
+}
+
+/** adds many cards in one go (CSV import): rows [{card, qty, foil, proxy, cond, note}] -> copies added. One transaction and one
+ *  change event, so thousands of rows do not take minutes on a phone. A new entry takes the proxy flag of its row, an entry
+ *  that exists keeps its own (the flag counts for the whole entry). The caller places the copies (storage.placeCopies). */
+export async function addMany(rows) {
+  const now = new Date().toISOString();
+  const touched = new Map();
+  let n = 0;
+  for (const r of rows) {
+    const qty = Math.floor(Number(r.qty)), card = r.card;
+    if (!card?.card_id || !(qty > 0)) continue;
+    const key = keyOf(card.card_id, r.foil);
+    const old = touched.get(key) || items.get(key);
+    const info = { ...(CONDS.includes(r.cond) ? { cond: r.cond } : {}), ...(cleanNote(r.note) ? { note: cleanNote(r.note) } : {}) };
+    const fresh = Array.from({ length: qty }, () => ({ ...newCopy(now), ...info }));
+    touched.set(key, old ? { ...old, oracle_id: old.oracle_id || card.oracle_id || null, qty: old.qty + qty, updated: now, copies: [...old.copies, ...fresh] }
+      : { key, card_id: card.card_id, oracle_id: card.oracle_id || null, name: card.name, printed_name: card.printed_name || null,
+          set_code: card.set_code, collector_number: card.collector_number, lang: card.lang, foil: r.foil ? 1 : 0, proxy: r.proxy ? 1 : 0, qty, added: now,
+          updated: now, copies: fresh });
+    n += qty;
+  }
+  if (!touched.size) return 0;
+  await put([...touched.values()]);
+  for (const e of touched.values()) items.set(e.key, e);
+  await countUnsaved(n);
+  changed();
+  return n;
 }
 
 /** sets the quantity (0 removes the entry) */
@@ -237,6 +277,25 @@ export async function setProxy(key, proxy) {
   const e = { ...old, proxy: proxy ? 1 : 0, updated: new Date().toISOString() };
   await put([e]);
   items.set(key, e);
+  await countUnsaved(1);
+  changed();
+  return e;
+}
+
+/** condition and / or note of one copy ({cond: 'NM' | null, note: 'text' | ''}; a field left out stays as it is) */
+export async function setCopyInfo(key, id, info) {
+  const old = items.get(key);
+  if (!old || !old.copies.some(c => c.id === id)) return old || null;
+  const copies = old.copies.map(c => {
+    if (c.id !== id) return c;
+    const n = { ...c };
+    if ('cond' in info) { if (CONDS.includes(info.cond)) n.cond = info.cond; else delete n.cond; }
+    if ('note' in info) { const t = cleanNote(info.note); if (t) n.note = t; else delete n.note; }
+    return n;
+  });
+  const e = { ...old, copies, updated: new Date().toISOString() };
+  items.set(key, e);   // before the write: a second field changed right after the first must build on it, not on the old entry
+  await put([e]);
   await countUnsaved(1);
   changed();
   return e;

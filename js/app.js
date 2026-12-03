@@ -10,7 +10,9 @@ import { recognize } from './pipeline.js';
 import { guideRect } from './detect.js';
 import * as store from './store.js';
 import { saveBackup, readBackup } from './backup.js';
+import { initCsv, openCsv } from './csv.js';
 import { loadMigrations, applyMigrations, migrationText } from './migrate.js';
+import * as collView from './collview.js';
 import { LiveHint } from './live.js';
 import { helpHtml, INSTALL, SCAN_TIPS } from './help.js';
 import { zubehoerHtml } from './zubehoer.js';
@@ -561,6 +563,13 @@ function openSearch() {
 $('search-open').onclick = () => openSearch();
 
 // ---- collection -------------------------------------------------------------------------------------------------------
+/** condition and note of an entry as one small line (nothing while neither is filled in) */
+function infoLine(e) {
+  const conds = store.condsOf(e), notes = store.notesOf(e);
+  if (!conds.length && !notes.length) return '';
+  const first = notes[0] ? `„${notes[0].length > 40 ? notes[0].slice(0, 39) + '…' : notes[0]}“${notes.length > 1 ? ` und ${notes.length - 1} weitere` : ''}` : '';
+  return `<div class="small cinfo-line">${esc([conds.length ? 'Zustand ' + conds.join(', ') : '', first].filter(Boolean).join(' · '))}</div>`;
+}
 function renderCollection() {
   const items = [...store.items.values()];
   const total = store.totalCount();
@@ -574,15 +583,15 @@ function renderCollection() {
     $('coll-empty').querySelector('[data-act=restore]').onclick = () => $('file').click();
     $('coll-empty').querySelector('[data-act=scan]').onclick = () => show('scan');
   }
-  const f = $('coll-filter').value.trim().toLowerCase();
-  const shown = items.filter(e => !f || (e.name || '').toLowerCase().includes(f) || (e.printed_name || '').toLowerCase().includes(f) || e.set_code === f)
-    .sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  const shown = collView.apply(items, $('coll-filter').value);
+  collView.renderTools($('coll-tools'), shown.length, items.length, renderCollection);
   $('coll-list').innerHTML = shown.map(e => `<li data-key="${esc(e.key)}">
       <img loading="lazy" crossorigin="anonymous" src="${imgUrl(e.card_id, 'small')}" data-big="${esc(e.card_id)}" alt="">
       <div class="ci"><b>${esc(e.printed_name || e.name)}</b>
         <div class="small">${esc(e.set_code.toUpperCase())} #${esc(e.collector_number)} · ${esc(e.lang)}${e.foil ? ' · <span class="foil">Foil</span>' : ''}${e.proxy ? ' · <span class="proxy">Proxy</span>' : ''}${e.gone ? ' · ' + GONE_TAG : ''}</div>
-        <div class="small place">${esc(storage.placesText(e))}</div></div>
-      <div class="qty">${e.qty}×${priceOf(e) ? `<div class="small">${fmtPrice(priceOf(e))}</div>` : ''}</div></li>`).join('');
+        <div class="small place">${esc(storage.placesText(e))}</div>${infoLine(e)}</div>
+      <div class="qty">${e.qty}×${priceOf(e) ? `<div class="small">${fmtPrice(priceOf(e))}</div>` : ''}</div></li>`).join('')
+    + (items.length && !shown.length ? '<li class="cnone small">Keine Karte passt zu Suche und Filter.</li>' : '');
   renderReminder();
 }
 $('coll-filter').oninput = renderCollection;
@@ -682,6 +691,7 @@ function doSave() {
   });
 }
 $('save').onclick = doSave;
+$('csv-open').onclick = () => openCsv();
 $('load').onclick = () => $('file').click();
 $('file').onchange = async ev => {
   const file = ev.target.files?.[0];
@@ -947,6 +957,13 @@ async function init() {
   initTyping({ ctx: () => ctx, cardOf, openSheet, closeSheet, toast, esc, imgUrl, LANG_DE, priceOf, priceNow, fmtPrice });
   initDeckUi({ openSheet, closeSheet, toast, esc, imgUrl, cardOf, show, scanDeck, setScanDeck, addToCollection });
   initLifeUi({ openSheet, closeSheet, toast, esc, imgUrl });
+  collView.initCollView({ openSheet, closeSheet, esc });
+  initCsv({ ctx: () => ctx, cardOf, openSheet, closeSheet, toast, esc, afterImport: async () => {
+    const ev = await storage.placeCopies();
+    if (ev.length) setTimeout(() => sectionToast(ev), 6200);   // after the import toast
+    checkReminder(true);
+  } });
+  await collView.loadView();
   await loadLifeState();
   scanDeckId = await store.getMeta('scanDeck', null);
   renderScanDeck();

@@ -87,6 +87,8 @@ export function ruleOf(oid) {
 export const autoRole = oid => info(oid)?.role || null;
 export const rankOf = oid => info(oid)?.rank ?? null;
 export const colourOf = oid => info(oid)?.color || 'C';
+/** card type group of the front face: C I S A E P L O (pack roles.json `type`), null while unknown */
+export const typeOf = oid => info(oid)?.type || null;
 
 // ---- settings, verdicts, overrides (meta; part of the backup) -----------------------------------------------------------
 let settings = { ...DEFAULTS }, verdicts = {}, overrides = {};
@@ -153,6 +155,8 @@ const placeSort = c => {
   return [i < 0 ? o.length + ALL_KEYS.indexOf(homeRole(c.h)) : i, Number(c.h.split(':')[1])];
 };
 const cmpPlace = (a, b) => { const x = placeSort(a), y = placeSort(b); return x[0] - y[0] || x[1] - y[1]; };
+/** sort key of an entry by the place of its first copy (order of the sections of the current system, then binder, then none) */
+export function placeOrder(entry) { const c = [...entry.copies].sort(cmpPlace)[0]; return c ? placeSort(c) : [9999, 0]; }
 
 /** [{entry, copy}] of the whole collection */
 export function allCopies() {
