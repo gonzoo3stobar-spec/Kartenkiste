@@ -95,7 +95,7 @@ function bindList(el) {
     b.querySelector('[data-act=ok]').onclick = go;
     input.onkeydown = e => { if (e.key === 'Enter') go(); };
   };
-  el.querySelectorAll('[data-open]').forEach(li => { li.onclick = () => { openId = li.dataset.open; renderDecks(); window.scrollTo(0, 0); }; });
+  el.querySelectorAll('[data-open]').forEach(li => { li.onclick = () => { openId = li.dataset.open; renderDecks(); document.querySelector('main').scrollTo(0, 0); }; });
 }
 
 // ---- one deck --------------------------------------------------------------------------------------------------------------

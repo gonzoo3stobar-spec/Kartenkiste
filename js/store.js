@@ -107,7 +107,11 @@ export async function setMeta(key, value) {
   const tx = db.transaction('meta', 'readwrite');
   tx.objectStore('meta').put({ key, value });
   await done(tx);
+  metaListeners.forEach(fn => { try { fn(key); } catch (e) { console.error(e); } });
 }
+const metaListeners = new Set();
+/** called with the key after every setMeta (settings like storage places change no card, the sync still has to see them) */
+export const onMeta = fn => { metaListeners.add(fn); return () => metaListeners.delete(fn); };
 
 export const keyOf = (cardId, foil) => `${cardId}|${foil ? 1 : 0}`;
 export const totalCount = () => { let n = 0; for (const e of items.values()) n += e.qty; return n; };

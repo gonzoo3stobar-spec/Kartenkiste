@@ -25,6 +25,7 @@ import { initTyping, openTyping } from './typing.js';
 import { initDeckUi, renderDecks, addCardTo } from './deckui.js';
 import { initLifeUi, loadLifeState, renderLife, leaveLife, refreshLife } from './lifeui.js';
 import { initStorageUi, openSorting, openStorage, entryBox, bindEntryBox, sectionToast, systemChoice } from './storeui.js';
+import * as sync from './sync.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,16 +54,28 @@ let toastTimer = 0;
 function toast(html, { ms = 3500, action = null } = {}) {
   const t = $('toast');
   t.innerHTML = `<span>${html}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
-  if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.run(); };
+  if (action) t.querySelector('button').onclick = e => { e.stopPropagation(); t.hidden = true; action.run(); };
+  t.onclick = () => { t.hidden = true; };   // a tap closes it
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
+// iOS home-screen apps can size the fixed body shorter than the window (Gonzo's screenshot 03.12.: an empty strip under the
+// tabs). Only then the body gets the window height; everywhere else nothing changes.
+function fitShell() {
+  const b = document.body;
+  b.style.height = '';
+  if (innerHeight - b.getBoundingClientRect().height > 8) b.style.height = innerHeight + 'px';
+}
+addEventListener('resize', fitShell);
+addEventListener('orientationchange', () => setTimeout(fitShell, 300));
+fitShell();
+
 function chip(text, kind = '') {
   const c = $('chip');
   if (c.textContent === text) return;
   console.log('chip ' + text);
-  c.textContent = text; c.className = 'chip ' + kind;
+  c.textContent = text; c.className = 'chip status ' + kind;   // floats over the top while something loads, fades out at "Bereit"
   if (!ctx && stream) onHint('idle');   // the hint over the camera shows the loading stage too
   stage(text);
 }
@@ -78,13 +91,14 @@ function stage(text) {
 // beforeClose() -> false keeps the sheet open (asked by ×, a tap beside the sheet and every closeSheet() call)
 function openSheet(html, onClose = null, { beforeClose = null } = {}) {
   const s = $('sheet'), b = $('sheet-body');
-  b.innerHTML = `<button class="sheet-close" aria-label="Schließen">×</button>` + html;
+  // the × sits in its own bar above the scrolling part: floating over the text it hid prices and dates (Gonzo 2026-12-03)
+  b.innerHTML = `<div class="sheet-bar"><button class="sheet-close" aria-label="Schließen">×</button></div><div class="sheet-scroll">${html}</div>`;
   s.hidden = false;
   s._onClose = onClose;
   s._beforeClose = beforeClose;
   b.querySelector('.sheet-close').onclick = () => closeSheet();
   b.onclick = null; b.onchange = null;
-  b.scrollTop = 0;
+  b.querySelector('.sheet-scroll').scrollTop = 0;
   return b;
 }
 function closeSheet(force = false) {
@@ -113,7 +127,7 @@ function show(name) {
   if (name === 'life') renderLife();
   if (name === 'shop') $('screen-shop').innerHTML = zubehoerHtml();
   if (name === 'help') renderHelp();
-  window.scrollTo(0, 0);
+  document.querySelector('main').scrollTo(0, 0);   // the page itself never scrolls (app shell), only <main>
 }
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => show(b.dataset.screen);
 $('go-coll').onclick = () => show('coll');
@@ -702,6 +716,14 @@ $('file').onchange = async ev => {
   const when = data.exported ? ` vom ${fmtDate(data.exported)}` : '';
   const nowCount = store.totalCount();
   if (nowCount && !confirm(`Deine Sammlung (${nowCount} Karten${store.decks.size ? `, ${store.decks.size} Decks` : ''}) wird durch die Sicherung${when} (${data.copies} Karten${data.decks?.length ? `, ${data.decks.length} Decks` : ''}) ersetzt. Fortfahren?`)) return;
+  const migText = await applyBackup(data);
+  toast(`Sicherung${when} geladen: ${data.copies} Karten${data.skipped ? `, ${data.skipped} Einträge unlesbar` : ''}.${migText ? ' ' + esc(migText) : ''}`, { ms: migText ? 8000 : 5000 });
+  if (!$('intro').hidden) finishIntro();
+  show('coll');
+};
+
+/** replaces the collection with a checked backup (readBackup result): backup file and the own server's state -> migration text */
+async function applyBackup(data) {
   await store.replaceAll(data.entries);
   if (data.meta) await storage.restoreMeta(data.meta);
   if (data.decks) await store.replaceDecks(data.decks); else if (data.meta) await store.replaceDecks([]);
@@ -712,11 +734,65 @@ $('file').onchange = async ev => {
   await store.markBackedUp();
   $('scan-banner').innerHTML = '';
   renderScanDeck();
-  const migText = migR ? migrationText(migR) : '';
-  toast(`Sicherung${when} geladen: ${data.copies} Karten${data.skipped ? `, ${data.skipped} Einträge unlesbar` : ''}.${migText ? ' ' + esc(migText) : ''}`, { ms: migText ? 8000 : 5000 });
-  if (!$('intro').hidden) finishIntro();
-  show('coll');
-};
+  return migR ? migrationText(migR) : '';
+}
+
+// ---- own server ("Eigener Server", js/sync.js): hidden in the help tab ---------------------------------------------------
+/** both sides changed: the user picks -> 'local' | 'server' | 'later' */
+const amount = s => `${s.copies} ${s.copies === 1 ? 'Karte' : 'Karten'}, ${s.decks} ${s.decks === 1 ? 'Deck' : 'Decks'}`;
+function askSync({ server, local }) {
+  return new Promise(res => {
+    let picked = 'later';
+    const when = server.updated_at ? new Date(server.updated_at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const b = openSheet(`<h2>Welcher Stand soll gelten?</h2>
+      <p>Auf dem Handy und auf deinem Server hat sich seit dem letzten Abgleich etwas geändert.</p>
+      <div class="sync-row"><span>Dieses Handy</span><b>${amount(local)}</b></div>
+      <div class="sync-row"><span>Server${server.device ? ` (zuletzt „${esc(server.device)}“${when ? `, ${esc(when)}` : ''})` : ''}</span><b>${amount(server)}</b></div>
+      <p class="small">Der andere Stand wird ersetzt. Der Server hebt die letzten 20 Stände auf.</p>
+      <div class="sheet-foot stack"><button class="primary" data-act="local">Handy-Stand behalten</button><button data-act="server">Server-Stand laden</button><button class="ghost" data-act="later">Später</button></div>`,
+      () => res(picked));
+    for (const k of ['local', 'server', 'later']) b.querySelector(`[data-act=${k}]`).onclick = () => { picked = k; closeSheet(); };
+  });
+}
+
+function syncPanelHtml() {
+  const s = sync.state();
+  const last = s.last ? new Date(s.last).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+  const body = s.connected
+    ? `<p>Verbunden mit <b>${esc(s.url)}</b> als „${esc(s.device)}“.</p>
+       <p class="small" id="sync-line">${s.busy ? 'Gleicht gerade ab …' : `Letzter Abgleich: ${esc(last)}`}${s.error ? ` · <span class="bad">${esc(s.error)}</span>` : ''}</p>
+       <div class="buttons"><button id="sync-now">Jetzt abgleichen</button><button class="ghost" id="sync-off">Trennen</button></div>`
+    : `<p>Wer selbst eine MTG-Bibliothek betreibt, kann die Sammlung damit abgleichen. Öffne dazu auf dem Server die Seite <b>/kk/koppeln</b> und erzeuge dort einen Code.</p>
+       ${s.error ? `<p class="small bad">${esc(s.error)}</p>` : ''}
+       <label class="field">Adresse<input id="sync-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://mein-server.example" value="${esc(s.url)}"></label>
+       <label class="field">Code<input id="sync-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345"></label>
+       <label class="field">Name dieses Geräts<input id="sync-name" autocomplete="off" value="${esc(s.device || (isIOS ? 'iPhone' : isAndroid ? 'Android' : 'Browser'))}"></label>
+       <div class="buttons"><button class="primary" id="sync-go">Verbinden</button></div>`;
+  return `<details class="sync-panel"><summary>Eigener Server</summary>${body}</details>`;
+}
+
+function bindSyncPanel() {
+  const el = $('sync-box');
+  if (!el) return;
+  const open = el.querySelector('details')?.open;
+  el.innerHTML = syncPanelHtml();
+  if (open) el.querySelector('details').open = true;
+  const go = $('sync-go');
+  if (go) go.onclick = async () => {
+    go.disabled = true; go.textContent = 'Verbinde …';
+    try { await sync.connect($('sync-url').value, $('sync-code').value, $('sync-name').value); toast('Mit dem Server verbunden.'); }
+    catch (e) { toast(esc(e.message), { ms: 6000 }); }
+    bindSyncPanel();
+  };
+  const now = $('sync-now');
+  if (now) now.onclick = () => sync.syncNow({ manual: true });
+  const off = $('sync-off');
+  if (off) off.onclick = async () => {
+    if (!confirm('Dieses Handy vom Server trennen? Deine Sammlung auf dem Handy bleibt, sie wird nur nicht mehr abgeglichen.')) return;
+    await sync.disconnect();
+    toast('Vom Server getrennt.');
+  };
+}
 
 async function renderReminder() {
   const s = await store.backupState();
@@ -772,7 +848,8 @@ async function maybeShowNews() {
 // ---- help -------------------------------------------------------------------------------------------------------------
 async function renderHelp() {
   const el = $('screen-help');
-  el.innerHTML = `<div class="buttons"><button id="news-open">Was ist neu?</button></div>` + helpHtml({ inApp: true }) + `<div class="buttons"><button id="intro-again">Einführung nochmal ansehen</button></div>`;
+  el.innerHTML = `<div class="buttons"><button id="news-open">Was ist neu?</button></div>` + helpHtml({ inApp: true }) + `<div class="buttons"><button id="intro-again">Einführung nochmal ansehen</button></div><div id="sync-box"></div>`;
+  bindSyncPanel();
   $('news-open').onclick = () => showNews();
   $('help-save').onclick = doSave;
   $('help-load').onclick = () => $('file').click();
@@ -787,7 +864,8 @@ async function renderHelp() {
     <div><b>Belegt:</b> ${mb(info.usage)}${info.quota ? ` von ${mb(info.quota)}` : ''}</div>
     <div><b>Kartenliste:</b> ${man ? `Stand ${esc(man.pack_date)} (Version ${esc(man.version)})` : 'noch nicht geladen'}</div>
     <div><b>Sammlung:</b> ${store.totalCount()} Karten · letzte Sicherung: ${last ? esc(fmtDate(last)) : 'noch keine'}</div>
-    <div><b>Als App installiert:</b> ${standalone() ? 'ja' : 'nein, läuft im Browser'}</div>`;
+    <div><b>Als App installiert:</b> ${standalone() ? 'ja' : 'nein, läuft im Browser'}</div>
+    <div class="small">Anzeige: Fenster ${innerWidth} × ${innerHeight}, Bildschirm ${screen.width} × ${screen.height}, Rahmen ${Math.round(document.body.getBoundingClientRect().height)}${document.body.style.height ? ' (angepasst)' : ''}</div>`;
 }
 
 // ---- first start intro --------------------------------------------------------------------------------------------------
@@ -965,6 +1043,11 @@ async function init() {
   } });
   await collView.loadView();
   await loadLifeState();
+  await sync.initSync({ apply: applyBackup, ask: askSync, toast, esc, onStatus: () => {
+    if (current !== 'help') return;
+    if (document.activeElement?.closest?.('#sync-box input')) return;   // do not wipe what the user is typing
+    bindSyncPanel();
+  } });
   scanDeckId = await store.getMeta('scanDeck', null);
   renderScanDeck();
   autoOn = autoOn || (await store.getMeta('autoScan', false)) === true;

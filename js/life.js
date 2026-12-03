@@ -2,14 +2,17 @@
 // a counted game goes to store.games (see store.js). UI: lifeui.js.
 //
 // game: { v, id, startedAt (ms), mode 'table' | 'solo', n (players incl. the user), startLife, deckId, deckName, art (card id of the
-//   commander picture), cmdLife (commander damage also takes life), offered (last suggestion shown: 'win' | 'loss' | null),
-//   players: [{ name, life, poison, tax, xp, energy, cmd: [damage received from player j] }] }
+//   user's commander picture, kept for older versions), cmdLife (commander damage also takes life), offered (last suggestion
+//   shown: 'win' | 'loss' | null), monarch / initiative (player index or null: the marker wanders),
+//   players: [{ name, life, poison, tax, xp, energy, cmd: [damage received from player j], art: [card ids of the commander
+//   pictures, 2 for partners], note (emblems and the like, free text) }] }
 // Player 0 is the user. In mode 'solo' (each player has their own phone) players 1.. are the opponents: only their commander
 // damage matters, they have no panel.
 
 import * as store from './store.js';
 
-export const MIN_PLAYERS = 2, MAX_PLAYERS = 6, DEFAULT_PLAYERS = 4, DEFAULT_LIFE = 40, DEFAULT_OPPONENTS = 3;
+// new games: 2 to 4 players (Gonzo 03.12.: Commander is played by four); games with up to 6 saved before still load
+export const MIN_PLAYERS = 2, MAX_PLAYERS = 6, PICK_PLAYERS = 4, DEFAULT_PLAYERS = 4, DEFAULT_LIFE = 40, DEFAULT_OPPONENTS = 3;
 export const POISON_OUT = 10, CMD_OUT = 21;
 export const LIVE_KEY = 'liveGame', PREFS_KEY = 'lifePrefs';
 export const COLORS = ['#3a5f86', '#6d4b7d', '#4d7048', '#80603a', '#744853', '#3f6e6e'];
@@ -20,21 +23,36 @@ const int = (v, lo, hi, d) => { const x = Math.round(Number(v)); return Number.i
 /** options: { mode, players (table), opponents (solo), startLife, deck } */
 export function newGame({ mode = 'table', players = DEFAULT_PLAYERS, opponents = DEFAULT_OPPONENTS, startLife = DEFAULT_LIFE, deck = null } = {}) {
   const solo = mode === 'solo';
-  const n = solo ? int(opponents, 1, MAX_PLAYERS - 1, DEFAULT_OPPONENTS) + 1 : int(players, MIN_PLAYERS, MAX_PLAYERS, DEFAULT_PLAYERS);
+  const n = solo ? int(opponents, 1, PICK_PLAYERS - 1, DEFAULT_OPPONENTS) + 1 : int(players, MIN_PLAYERS, PICK_PLAYERS, DEFAULT_PLAYERS);
   const life = int(startLife, 1, 999, DEFAULT_LIFE);
-  return {
+  const g = {
     v: 1, id: store.gameId(), startedAt: Date.now(), mode: solo ? 'solo' : 'table', n, startLife: life,
     deckId: deck?.id || null, deckName: deck?.name || null, art: deck?.commanders?.[0]?.card_id || null, cmdLife: true, offered: null,
+    monarch: null, initiative: null,
     players: Array.from({ length: n }, (_, i) => blank(i, n, life, solo)),
   };
+  g.players[0].art = (deck?.commanders || []).map(c => c.card_id).filter(Boolean).slice(0, 2);
+  return g;
 }
-const blank = (i, n, life, solo) => ({ name: i === 0 ? 'Du' : `${solo ? 'Gegner' : 'Spieler'} ${solo ? i : i + 1}`, life, poison: 0, tax: 0, xp: 0, energy: 0, cmd: Array(n).fill(0) });
+const blank = (i, n, life, solo) => ({ name: i === 0 ? 'Du' : `${solo ? 'Gegner' : 'Spieler'} ${solo ? i : i + 1}`, life, poison: 0, tax: 0, xp: 0, energy: 0,
+  cmd: Array(n).fill(0), art: [], note: '' });
 
-/** same players, everything back to the start */
+/** same players and commanders, everything else back to the start */
 export function restart(g) {
-  g.startedAt = Date.now(); g.offered = null;
-  for (const p of g.players) { p.life = g.startLife; p.poison = 0; p.tax = 0; p.xp = 0; p.energy = 0; p.cmd = Array(g.n).fill(0); }
+  g.startedAt = Date.now(); g.offered = null; g.monarch = null; g.initiative = null;
+  for (const p of g.players) { p.life = g.startLife; p.poison = 0; p.tax = 0; p.xp = 0; p.energy = 0; p.cmd = Array(g.n).fill(0); p.note = ''; }
 }
+
+export const NOTE_MAX = 120;
+export const MARKERS = { monarch: 'Monarch', initiative: 'Initiative' };
+/** gives the monarch / the initiative to player i; again on the holder takes it away */
+export function toggleMarker(g, key, i) { g[key] = g[key] === i ? null : i; return g[key]; }
+/** commander pictures of player i: card ids, at most two (partners) */
+export function setArt(g, i, ids) {
+  g.players[i].art = [...new Set(ids.filter(x => typeof x === 'string' && x))].slice(0, 2);
+  if (i === 0) g.art = g.players[0].art[0] || null;
+}
+export const setNote = (g, i, text) => { g.players[i].note = String(text || '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX); };
 
 export const solo = g => g.mode === 'solo';
 export const hasPanel = (g, i) => !solo(g) || i === 0;
@@ -108,6 +126,13 @@ function valid(g) {
   if (!g || g.v !== 1 || !Array.isArray(g.players) || g.players.length !== g.n || g.n < 2 || g.n > MAX_PLAYERS) return null;
   if (!g.players.every(p => p && okNum(p.life) && okNum(p.poison) && okNum(p.tax) && okNum(p.xp) && okNum(p.energy) && Array.isArray(p.cmd) && p.cmd.length === g.n)) return null;
   g.mode = g.mode === 'solo' ? 'solo' : 'table';
+  // games saved by the version before commander pictures per player, markers and notes
+  for (const p of g.players) {
+    p.art = Array.isArray(p.art) ? p.art.filter(x => typeof x === 'string').slice(0, 2) : [];
+    p.note = typeof p.note === 'string' ? p.note.slice(0, NOTE_MAX) : '';
+  }
+  if (g.art && !g.players[0].art.length) g.players[0].art = [g.art];
+  for (const k of Object.keys(MARKERS)) if (!(Number.isInteger(g[k]) && g[k] >= 0 && g[k] < g.n)) g[k] = null;
   return g;
 }
 export async function loadLive() { live = valid(await store.getMeta(LIVE_KEY, null)); return live; }

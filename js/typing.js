@@ -38,6 +38,9 @@ function resultRows(hits) {
       <div><b>${esc(x.display)}</b><div class="small">${x.display !== p.name ? esc(p.name) + ' · ' : ''}${own ? `<span class="ok">${own}× in der Sammlung</span>` : 'noch nicht in der Sammlung'}</div></div></li>`;
   }).join('');
 }
+/** name search for other screens (life counter: commander picture) -> [{ display, pick: card }] */
+export const cardsReady = () => !!h?.ctx()?.names;
+export const findCards = q => (cardsReady() ? searchHits(q) : []);
 function searchHits(q) {
   const ctx = h.ctx();
   let hits = ctx.names.search(q, 12).filter(x => x.score >= 50);

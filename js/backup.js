@@ -23,6 +23,11 @@ export function fileName(d = new Date()) { return `kartenkiste-${d.getFullYear()
 
 /** the backup as a File (synchronous: called inside the tap so the share sheet is allowed) */
 export function backupFile() {
+  return new File([JSON.stringify(backupData(), null, 1)], fileName(), { type: 'application/json' });
+}
+
+/** the backup as a plain object (also the snapshot the sync sends to the own server, js/sync.js) */
+export function backupData() {
   const cards = [...items.values()].sort((a, b) => a.added < b.added ? -1 : a.added > b.added ? 1 : 0).map(e => ({
     card_id: e.card_id, name: e.name, printed_name: e.printed_name, set_code: e.set_code, collector_number: e.collector_number,
     lang: e.lang, foil: e.foil, proxy: e.proxy ? 1 : 0, qty: e.qty, added: e.added, updated: e.updated, oracle_id: e.oracle_id || null,
@@ -34,7 +39,7 @@ export function backupFile() {
     copies: cards.reduce((s, c) => s + c.qty, 0), storage: getSettings(), verdicts: getVerdicts(), roleOverrides: getOverrides(),
     decks: [...decks.values()].map(d => ({ id: d.id, name: d.name, created: d.created, updated: d.updated, commanders: d.commanders, cards: d.cards })),
     games: [...games.values()].map(g => ({ id: g.id, at: g.at, deckId: g.deckId, deckName: g.deckName, result: g.result, players: g.players, minutes: g.minutes, life: g.life })), cards };
-  return new File([JSON.stringify(body, null, 1)], fileName(), { type: 'application/json' });
+  return body;
 }
 
 /**

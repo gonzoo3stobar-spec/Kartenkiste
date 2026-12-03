@@ -4,6 +4,8 @@
 import * as store from './store.js';
 import * as life from './life.js';
 import { deckList } from './decks.js';
+import { findCards, cardsReady } from './typing.js';
+import * as fx from './fx.js';
 
 let h = null;            // { openSheet, closeSheet, toast, esc, imgUrl }
 let view = 'start';      // 'start' | 'game' (stays 'game' when the user switches tabs and comes back; a reload starts at 'start')
@@ -31,6 +33,10 @@ export function leaveLife() {
   clearTimeout(pickTimer); clearTimeout(endTimer);
   for (const d of deltas.values()) clearTimeout(d.t);
   deltas.clear();
+  for (const t of focusTimers.values()) clearTimeout(t);
+  focus.clear();
+  for (const t of deathTimers.values()) clearTimeout(t);
+  deathTimers.clear();
 }
 /** the store changed (a backup was loaded ...): redraw the start screen only */
 export function refreshLife() { if (view === 'start') renderStart(); }
@@ -58,7 +64,7 @@ function renderStart() {
   let deckId = prefs.deckId !== undefined && (prefs.deckId === null || store.decks.has(prefs.deckId)) ? prefs.deckId : null;
   if (deckId && !store.decks.has(deckId)) deckId = null;
   const mode = prefs.mode === 'solo' ? 'solo' : 'table';
-  const sel = { deckId, mode, players: prefs.players || life.DEFAULT_PLAYERS, opponents: prefs.opponents || life.DEFAULT_OPPONENTS, life: prefs.life || life.DEFAULT_LIFE };
+  const sel = { deckId, mode, players: Math.min(life.PICK_PLAYERS, prefs.players || life.DEFAULT_PLAYERS), opponents: Math.min(life.PICK_PLAYERS - 1, prefs.opponents || life.DEFAULT_OPPONENTS), life: prefs.life || life.DEFAULT_LIFE };
   const mins = g ? Math.max(0, Math.round((Date.now() - g.startedAt) / 60000)) : 0;
   const row = (id, title, sub, img) => `<li data-deck="${esc(id)}" class="${sel.deckId === (id || null) ? 'on' : ''}" role="radio" aria-checked="${sel.deckId === (id || null)}">
       <span class="lart">${img}</span><span class="linfo"><b>${esc(title)}</b><span class="small">${esc(sub)}</span></span></li>`;
@@ -79,12 +85,13 @@ function renderStart() {
       <button data-mode="solo" class="${sel.mode === 'solo' ? 'on' : ''}"><b>Nur meine Lebenspunkte</b><span class="small">Jeder hat sein eigenes Handy.</span></button>
     </div>
     <div data-table ${sel.mode === 'table' ? '' : 'hidden'}><h3>Wie viele Spieler?</h3>
-      <div class="seg" data-players>${[2, 3, 4, 5, 6].map(n => `<button data-n="${n}" class="${sel.players === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      <div class="seg" data-players>${[2, 3, 4].map(n => `<button data-n="${n}" class="${sel.players === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div data-solo ${sel.mode === 'solo' ? '' : 'hidden'}><h3>Wie viele Gegner hast du?</h3>
-      <div class="seg" data-opps>${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${sel.opponents === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      <div class="seg" data-opps>${[1, 2, 3].map(n => `<button data-n="${n}" class="${sel.opponents === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <h3>Mit wie vielen Lebenspunkten startet ihr?</h3>
     <div class="seg" data-lives>${[20, 30, 40].map(n => `<button data-n="${n}" class="${sel.life === n ? 'on' : ''}">${n}</button>`).join('')}
-      <input type="number" inputmode="numeric" min="1" max="999" data-life value="${sel.life}" aria-label="Eigene Zahl"></div>
+      <input type="number" inputmode="numeric" min="1" max="999" data-life value="${[20, 30, 40].includes(sel.life) ? '' : sel.life}" placeholder="eigene" aria-label="Eigene Zahl"></div>
+    <label class="check lsw start-fx">${FX_LABEL(fxOn())}</label>
     <div class="buttons"><button class="primary startbtn" data-act="start">Spiel starten</button></div>
   </div>`;
   const q = s => root.querySelector(s);
@@ -101,67 +108,193 @@ function renderStart() {
   }));
   q('[data-players]').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) { sel.players = Number(b.dataset.n); mark(q('[data-players]'), sel.players); } });
   q('[data-opps]').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) { sel.opponents = Number(b.dataset.n); mark(q('[data-opps]'), sel.opponents); } });
-  q('[data-lives]').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) { sel.life = Number(b.dataset.n); q('[data-life]').value = sel.life; mark(q('[data-lives]'), sel.life); } });
+  q('[data-lives]').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) { sel.life = Number(b.dataset.n); q('[data-life]').value = ''; mark(q('[data-lives]'), sel.life); } });
+  q('[data-fx]').addEventListener('change', e => setFx(e.target.checked));
   q('[data-life]').addEventListener('input', e => { const n = Math.round(Number(e.target.value)); if (n >= 1) sel.life = Math.min(999, n); mark(q('[data-lives]'), sel.life); });
   q('[data-act=start]').addEventListener('click', async () => {
     if (life.getLive() && !confirm('Das laufende Spiel wird verworfen. Ein neues Spiel starten?')) return;
     const deck = sel.deckId ? store.decks.get(sel.deckId) : null;
-    prefs = { deckId: deck ? deck.id : null, mode: sel.mode, players: sel.players, opponents: sel.opponents, life: sel.life };
+    prefs = { ...prefs, deckId: deck ? deck.id : null, mode: sel.mode, players: sel.players, opponents: sel.opponents, life: sel.life };
     life.savePrefs(prefs);
     life.setLive(life.newGame({ mode: sel.mode, players: sel.players, opponents: sel.opponents, startLife: sel.life, deck }));
     view = 'game';
     renderLife();
+    startFx();
   });
 }
 
 // ---- game screen -------------------------------------------------------------------------------------------------------------
-function panelHtml(g, i, rot, showArt) {
-  const esc = h.esc;
+// Every counter waits in the "Marken" drawer. Once it is not 0 (or a marker / note is set) it comes to the front as a big plaque
+// under the life total (Gonzo 03.12.). Tapping a plaque switches the panel's big number to that counter: the two halves then
+// change it, a tap on the plaque or a few quiet seconds bring the life total back.
+const KINDS = {
+  poison: { label: 'Gift', long: 'Giftmarken', step: 1, sub: 'ab 10 verloren', warn: 7 },
+  tax: { label: 'Steuer', long: 'Commander-Steuer', step: 2, sub: 'je 2 mehr' },
+  xp: { label: 'Erfahrung', long: 'Erfahrungsmarken', step: 1 },
+  energy: { label: 'Energie', long: 'Energie', step: 1 },
+};
+const MARK_ICON = { monarch: '👑', initiative: '🏰' };
+const FOCUS_MS = 8000;
+const focus = new Map();      // panel index -> counter key ('poison', 'c2' ...) while the big number shows it
+const focusTimers = new Map();
+
+const cmdFrom = k => (k && k[0] === 'c' ? Number(k.slice(1)) : -1);
+function valueOf(g, i, k) { const j = cmdFrom(k); return j >= 0 ? g.players[i].cmd[j] : g.players[i][k]; }
+function labelOf(g, k) { const j = cmdFrom(k); return j >= 0 ? `Commander-Schaden von ${g.players[j].name}` : KINDS[k].label; }
+const stepOf = k => (cmdFrom(k) >= 0 ? 1 : KINDS[k].step);
+const warnOf = (k, v) => (cmdFrom(k) >= 0 ? v >= 15 : KINDS[k].warn ? v >= KINDS[k].warn : false);
+/** changes counter k of player i -> the change that really happened */
+function changeKey(g, i, k, d) {
+  const j = cmdFrom(k);
+  if (j >= 0) return life.changeCmd(g, i, j, d);
+  const before = g.players[i][k];
+  return life.changeCounter(g, i, k, d) - before;
+}
+function setFocus(i, k) {
+  clearTimeout(focusTimers.get(i));
+  if (k) { focus.set(i, k); armFocus(i); } else focus.delete(i);
+  const d = deltas.get(i); if (d) { clearTimeout(d.t); deltas.delete(i); }
+  panels.find(p => p.i === i)?.el.querySelector('[data-delta]')?.classList.remove('on');
+}
+function armFocus(i) {
+  clearTimeout(focusTimers.get(i));
+  focusTimers.set(i, setTimeout(() => { if (holding) return armFocus(i); setFocus(i, null); paint(); }, FOCUS_MS));
+}
+
+// ---- effects (fx.js, Gonzo 03.12.): a start effect, a player who stays out burns down, the winner gets sparks ---------------------
+const DEATH_MS = 1500;              // out for this long (not just a slip of the finger) before the effect plays
+const fallen = new Set();           // players whose effect has run; back in the game = removed again
+const charred = new Set();          // ... whose burn has finished: their panel stays burnt (skull, embers) until they are back or a restart
+let holdDead = false;               // keep the burnt panels for two frames on "Neu starten" until the revive effect covers them
+const DEAD_REASON = { poison: 'durch Gift', commander: 'durch Commander-Schaden' };
+const deathTimers = new Map();
+let celebrated = false;             // the win effect ran in this game
+const fxOn = () => prefs.fx !== false;
+// one switch, shown on the start screen (before the start animation would play) and in the game menu (Gonzo 03.12.)
+const FX_LABEL = on => `<input type="checkbox" data-fx ${on ? 'checked' : ''}> Animationen: Feuer und Funken bei Start, Ausscheiden und Sieg`;
+function setFx(on) { prefs = { ...prefs, fx: on }; life.savePrefs(prefs); syncDead(true); }
+const alive = g => g.players.map((_, i) => i).filter(i => !life.status(g, i).out);
+const panelOf = i => panels.find(p => p.i === i);
+function startFx() {
+  fallen.clear(); charred.clear(); celebrated = false; syncDead();
+  if (fxOn()) fx.play(Math.random() < 0.5 ? 'start-fire' : 'start-runes');
+}
+/** after every paint: start the wait for players who just went out, forget those who are back */
+function watchFx() {
+  const g = life.getLive();
+  if (!g) return;
+  for (const { i } of panels) {
+    if (!life.status(g, i).out) { fallen.delete(i); charred.delete(i); clearTimeout(deathTimers.get(i)); deathTimers.delete(i); continue; }
+    if (!fallen.has(i) && !deathTimers.has(i)) deathTimers.set(i, setTimeout(() => fall(i), DEATH_MS));
+  }
+  syncDead();
+}
+/** burnt panels: class "fallen" (style.css) + embers (fx.smoulder); `still` = no entrance animation (coming back to a game) */
+function syncDead(still = false) {
+  const g = life.getLive();
+  if (!g) return;
+  for (const { i, el: p } of panels) {
+    const box = p.querySelector('.lp-dead');
+    const dead = fxOn() && (charred.has(i) || (holdDead && p.classList.contains('fallen')));
+    if (dead !== p.classList.contains('fallen')) {
+      p.classList.toggle('fallen', dead); p.classList.toggle('still', dead && still);
+      if (dead) fx.smoulder(box); else fx.quench(box);
+    }
+    if (dead) box.querySelector('[data-dead-reason]').textContent = DEAD_REASON[life.status(g, i).reason] || '';
+  }
+}
+async function fall(i) {
+  deathTimers.delete(i);
+  const g = life.getLive(), p = panelOf(i);
+  if (!g || view !== 'game' || !p || fallen.has(i) || !life.status(g, i).out) return;
+  if (holding || document.getElementById('life-ov') || fx.playing()) { deathTimers.set(i, setTimeout(() => fall(i), 400)); return; }
+  fallen.add(i);
+  if (fxOn()) await fx.play('death', { rect: p.el.getBoundingClientRect(), rot: p.el.classList.contains('rot') });
+  if (fallen.has(i) && life.status(g, i).out) { charred.add(i); syncDead(); }   // the burnt panel takes over right where the fire ends
+  // whole table on this phone: the last one standing has won
+  const left = alive(g);
+  if (!life.solo(g) && left.length === 1 && !celebrated && !deathTimers.size) await celebrate(left[0]);
+}
+async function celebrate(i) {
+  celebrated = true;
+  const p = panelOf(i);
+  if (fxOn() && p) await fx.play('win', { rect: p.el.getBoundingClientRect(), rot: p.el.classList.contains('rot') });
+}
+
+const artImgs = ids => ids.map(id => `<img crossorigin="anonymous" alt="" src="${h.imgUrl(id, 'art_crop')}">`).join('');
+function panelHtml(g, i, rot) {
+  const esc = h.esc, own = life.solo(g) && i === 0;
   return `<div class="lp${rot ? ' rot' : ''}${i === 0 ? ' own' : ''}" data-i="${i}" style="--c:${life.COLORS[i % life.COLORS.length]}">
-    ${showArt && i === 0 && g.art ? `<img class="lp-art" crossorigin="anonymous" alt="" src="${h.imgUrl(g.art, 'art_crop')}">` : ''}
-    <div class="lp-shade"></div><div class="lp-tap" data-tap></div>
-    ${life.solo(g) ? `<div class="lp-name solo-name">${esc(g.deckName || 'Dein Spiel')}</div>` : `<button class="lp-name" data-act="name">${esc(g.players[i].name)}</button>`}
+    <div class="lp-art" data-art></div>
+    <div class="lp-shade"></div><div class="lp-tap" data-tap></div>${fx.deadHtml()}
+    <button class="lp-name${own ? ' solo-name' : ''}" data-act="who" aria-label="Name und Commander">${esc(own ? (g.deckName || 'Dein Spiel') : g.players[i].name)}</button>
     <span class="lp-hint l">${MINUS}</span><span class="lp-hint r">+</span>
-    <div class="lp-mid"><div class="lp-num"><span data-life>0</span><span class="lp-delta" data-delta></span></div><div class="lp-state" data-state></div></div>
+    <div class="lp-mid"><div class="lp-what" data-what></div><div class="lp-num"><span data-life>0</span><span class="lp-delta" data-delta></span></div><div class="lp-state" data-state></div></div>
     <div class="lp-chips" data-chips></div>
-    <button class="lp-ctr" data-act="ctr" aria-label="Zähler für ${esc(g.players[i].name)}">Zähler</button>
+    <button class="lp-ctr" data-act="ctr" aria-label="Marken für ${esc(g.players[i].name)}">Marken</button>
     <div class="lp-start" data-start>Beginnt!</div>
   </div>`;
 }
 function renderGame() {
   const g = life.getLive(), root = el();
   document.body.classList.add('playing');
+  focus.clear();
   const rows = life.layout(g);
-  root.innerHTML = `<div class="life-game n${g.n} ${life.solo(g) ? 'solo' : 'table'}" style="--rows:${rows.length}">
-    ${rows.map(r => `<div class="life-row c${r.cells.length}">${r.cells.map(i => panelHtml(g, i, r.rot, true)).join('')}</div>`).join('')}
+  root.innerHTML = `<div class="life-game n${g.n} ${life.solo(g) ? 'solo' : 'table'} frame-glut" style="--rows:${rows.length}">
+    ${rows.map(r => `<div class="life-row c${r.cells.length}">${r.cells.map(i => panelHtml(g, i, r.rot)).join('')}</div>`).join('')}
     <button class="life-menu" data-act="menu" aria-label="Spielmenü">Menü</button></div>`;
+  // coming back to a running game: who is already out has had their effect
+  fallen.clear(); charred.clear();
+  for (let i = 0; i < g.n; i++) if (life.hasPanel(g, i) && life.status(g, i).out) { fallen.add(i); charred.add(i); }
+  celebrated = !life.solo(g) && alive(g).length <= 1;
   const game = root.querySelector('.life-game');
   game.addEventListener('contextmenu', e => e.preventDefault());
-  root.querySelectorAll('.lp-art').forEach(im => im.addEventListener('error', () => im.remove()));   // offline and never seen: plain colour
   panels = [...root.querySelectorAll('.lp')].map(p => ({ i: Number(p.dataset.i), el: p }));
   for (const p of panels) bindPanel(p);
   root.querySelector('[data-act=menu]').addEventListener('click', openMenu);
+  syncDead(true);
   paint();
   acquireLock();
 }
 
+function plaques(g, i) {
+  const pl = g.players[i], esc = h.esc, k0 = focus.get(i), out = [];
+  const num = (k, inner) => {
+    const v = valueOf(g, i, k);
+    if (!v && k0 !== k) return;
+    out.push(`<button class="plq${warnOf(k, v) ? ' warn' : ''}${k0 === k ? ' on' : ''}" data-k="${k}">${inner}<b>${v}</b></button>`);
+  };
+  num('poison', '<span>☠ Gift</span>');
+  pl.cmd.forEach((_, j) => {
+    if (j === i) return;
+    const a = g.players[j].art[0];
+    num('c' + j, `${a ? `<img alt="" crossorigin="anonymous" src="${h.imgUrl(a, 'art_crop')}">` : '<span>⚔</span>'}<span>${esc(short(g.players[j].name))}</span>`);
+  });
+  for (const k of ['tax', 'xp', 'energy']) num(k, `<span>${KINDS[k].label}</span>`);
+  for (const m of Object.keys(life.MARKERS)) if (g[m] === i) out.push(`<button class="plq mk" data-open="1"><span>${MARK_ICON[m]} ${life.MARKERS[m]}</span></button>`);
+  if (pl.note) out.push(`<button class="plq note" data-open="1"><span>✎ ${esc(pl.note)}</span></button>`);
+  return out.join('');
+}
 function paint() {
   const g = life.getLive();
   if (!g) return;
   for (const { i, el: p } of panels) {
-    const pl = g.players[i], st = life.status(g, i);
-    p.querySelector('[data-life]').textContent = fmt(pl.life);
-    const nm = p.querySelector('button.lp-name'); if (nm) nm.textContent = pl.name;
+    const pl = g.players[i], st = life.status(g, i), k = focus.get(i);
+    p.classList.toggle('focus', !!k);
+    p.querySelector('[data-life]').textContent = k ? String(valueOf(g, i, k)) : fmt(pl.life);
+    p.querySelector('[data-what]').textContent = k ? labelOf(g, k) : '';
+    const nm = p.querySelector('[data-act=who]'); if (nm && !nm.classList.contains('solo-name')) nm.textContent = pl.name;
     p.classList.toggle('out', st.out);
-    p.querySelector('[data-state]').textContent = st.out ? (life.REASON_TEXT[st.reason] || 'ausgeschieden') : '';
-    const chips = [];
-    if (pl.poison) chips.push(['Gift ' + pl.poison, pl.poison >= 7 ? 'warn' : '']);
-    pl.cmd.forEach((n, j) => { if (n && j !== i) chips.push([`⚔ ${n} von ${short(g.players[j].name)}`, n >= 15 ? 'warn' : '']); });
-    if (pl.tax) chips.push(['Steuer ' + pl.tax, '']);
-    if (pl.xp) chips.push(['Erfahrung ' + pl.xp, '']);
-    if (pl.energy) chips.push(['Energie ' + pl.energy, '']);
-    p.querySelector('[data-chips]').innerHTML = chips.map(([t, c]) => `<span class="chip2 ${c}">${h.esc(t)}</span>`).join('');
+    p.querySelector('[data-state]').textContent = st.out ? (life.REASON_TEXT[st.reason] || 'ausgeschieden') : k ? `${fmt(pl.life)} Lebenspunkte` : '';
+    p.querySelector('[data-chips]').innerHTML = plaques(g, i);
+    const box = p.querySelector('[data-art]'), ids = pl.art.join(',');
+    if (box.dataset.ids !== ids) {
+      box.dataset.ids = ids;
+      box.innerHTML = artImgs(pl.art);
+      box.querySelectorAll('img').forEach(im => im.addEventListener('error', () => im.remove()));   // offline and never seen: plain colour
+    }
   }
+  watchFx();
 }
 
 function showDelta(i, d) {
@@ -185,7 +318,7 @@ function changed() {
 function checkEnd() {
   const g = life.getLive();
   if (!g || view !== 'game' || document.getElementById('life-ov') || !document.getElementById('sheet').hidden) return;
-  if (holding) { endTimer = setTimeout(checkEnd, 400); return; }
+  if (holding || deathTimers.size || fx.playing()) { endTimer = setTimeout(checkEnd, 400); return; }   // effects first, then the question
   const s = life.suggestion(g);
   if (!s) { g.offered = null; return; }
   if (g.offered === s || !g.deckId) return;
@@ -196,10 +329,15 @@ function checkEnd() {
 function bindPanel({ i, el: p }) {
   const tap = p.querySelector('[data-tap]'), rot = p.classList.contains('rot');
   let t = 0, t0 = 0, sign = 1, down = false;
-  const bump = d => { life.changeLife(life.getLive(), i, d); showDelta(i, d); changed(); };
+  const bump = big => {
+    const g = life.getLive(), k = focus.get(i);
+    if (k) { const real = changeKey(g, i, k, sign * stepOf(k)); if (real) showDelta(i, real); armFocus(i); }
+    else { const d = sign * (big ? 10 : 1); life.changeLife(g, i, d); showDelta(i, d); }
+    changed();
+  };
   const tick = () => {
-    const el = performance.now() - t0, step = el > 1000 ? 10 : 1;
-    bump(sign * step);
+    const el = performance.now() - t0;
+    bump(el > 1000);
     t = setTimeout(tick, el > 1000 ? 260 : 120);
   };
   const stop = () => { clearTimeout(t); if (down) { down = false; holding = false; } };
@@ -212,22 +350,23 @@ function bindPanel({ i, el: p }) {
     if (rot) rel = 1 - rel;   // the rotated player's right hand is on the left of the screen
     sign = rel >= 0.5 ? 1 : -1;
     down = true; holding = true; t0 = performance.now();
-    bump(sign);
+    bump(false);
     t = setTimeout(tick, 450);
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) tap.addEventListener(ev, stop);
   p.querySelector('[data-act=ctr]').addEventListener('click', () => openDrawer(i, rot));
-  p.querySelector('[data-act=name]')?.addEventListener('click', () => rename(i));
+  p.querySelector('[data-act=who]').addEventListener('click', () => openPlayer(i, rot));
+  p.querySelector('[data-chips]').addEventListener('click', e => {
+    const b = e.target.closest('button.plq');
+    if (!b) return;
+    if (b.dataset.open) return openDrawer(i, rot);
+    setFocus(i, focus.get(i) === b.dataset.k ? null : b.dataset.k);
+    paint();
+  });
 }
-function rename(i) {
-  const g = life.getLive(), pl = g.players[i];
-  const v = prompt('Name', pl.name);
-  if (v === null) return;
-  pl.name = v.trim().slice(0, 20) || (i === 0 ? 'Du' : `${life.solo(g) ? 'Gegner' : 'Spieler'} ${life.solo(g) ? i : i + 1}`);
-  changed();
-}
+const defaultName = (g, i) => (i === 0 ? 'Du' : `${life.solo(g) ? 'Gegner' : 'Spieler'} ${life.solo(g) ? i : i + 1}`);
 
-// ---- overlays (counter drawer, menu) -------------------------------------------------------------------------------------------
+// ---- overlays (player, counter drawer, menu) -----------------------------------------------------------------------------------
 function openOverlay(html, { rot = false, cls = '' } = {}) {
   closeOverlay();
   const ov = document.createElement('div');
@@ -238,36 +377,99 @@ function openOverlay(html, { rot = false, cls = '' } = {}) {
 }
 function closeOverlay() { document.getElementById('life-ov')?.remove(); }
 
-const COUNTERS = [['poison', 'Giftmarken', 1, 'ab 10 verloren'], ['tax', 'Commander-Steuer', 2, 'je 2 mehr'], ['xp', 'Erfahrungsmarken', 1, ''], ['energy', 'Energie', 1, '']];
+/** name and commander picture(s) of player i; the search runs on the app's offline card list */
+function openPlayer(i, rot, back = null) {
+  const g = life.getLive(), esc = h.esc, pl = g.players[i];
+  const named = !(life.solo(g) && i === 0);
+  const ov = openOverlay(`<div class="life-drawer">
+    <div class="ldh"><b>${esc(named ? pl.name : g.deckName || 'Dein Spiel')}</b></div>
+    ${named ? `<label class="field">Name<input data-name maxlength="20" autocomplete="off" value="${esc(pl.name)}"></label>` : ''}
+    <h3>Commander</h3>
+    <div class="lcmd-cur" data-cur></div>
+    <label class="field">Commander suchen<input data-q type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Name, deutsch oder englisch"></label>
+    <ul class="lcmd-hits" data-hits></ul>
+    <p class="small">Das Bild füllt das Feld des Spielers. Bei Partnern einfach einen zweiten Commander dazu wählen.</p>
+    <div class="buttons"><button class="primary" data-act="done">Fertig</button></div></div>`, { rot, cls: 'drawer' });
+  const cur = () => {
+    ov.querySelector('[data-cur]').innerHTML = pl.art.length
+      ? pl.art.map(id => `<span class="lcmd-pic"><img crossorigin="anonymous" alt="" src="${h.imgUrl(id, 'art_crop')}"><button data-rm="${esc(id)}" aria-label="Bild entfernen">×</button></span>`).join('')
+      : '<p class="small">Noch kein Commander gewählt.</p>';
+  };
+  cur();
+  const hits = ov.querySelector('[data-hits]');
+  let found = [];
+  ov.querySelector('[data-q]').addEventListener('input', e => {
+    const q = e.target.value.trim();
+    if (q.length < 2) { hits.innerHTML = ''; return; }
+    found = findCards(q);
+    hits.innerHTML = found.length ? found.map((x, k) => `<li data-pick="${k}"><img loading="lazy" crossorigin="anonymous" alt="" src="${h.imgUrl(x.pick.card_id, 'art_crop')}"><b>${esc(x.display)}</b></li>`).join('')
+      : `<li class="small">${!cardsReady() ? 'Die Kartenliste lädt noch.' : 'Keine Karte gefunden.'}</li>`;
+  });
+  hits.addEventListener('click', e => {
+    const li = e.target.closest('[data-pick]'); if (!li) return;
+    const id = found[Number(li.dataset.pick)].pick.card_id;
+    life.setArt(g, i, pl.art.length >= 2 ? [pl.art[0], id] : [...pl.art, id]);
+    ov.querySelector('[data-q]').value = ''; hits.innerHTML = '';
+    cur(); changed();
+  });
+  ov.addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { life.setArt(g, i, pl.art.filter(x => x !== rm.dataset.rm)); cur(); changed(); return; }
+    if (e.target.closest('[data-act=done]')) {
+      const nm = ov.querySelector('[data-name]');
+      if (nm) pl.name = nm.value.trim().slice(0, 20) || defaultName(g, i);
+      closeOverlay(); changed();
+      if (back) back();
+    }
+  });
+}
+
 function openDrawer(i, rot) {
   const g = life.getLive(), esc = h.esc, pl = g.players[i];
   const others = g.players.map((p, j) => j).filter(j => j !== i);
-  const stepRow = (key, label, sub, step, extra = '') => `<div class="lrow"><span class="lname">${extra || esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-    <span class="lstep"><button data-k="${key}" data-d="${-step}" aria-label="${esc(label)} weniger">${MINUS}</button><b data-v="${key}">0</b><button data-k="${key}" data-d="${step}" aria-label="${esc(label)} mehr">+</button></span></div>`;
+  const stepRow = (key, label, sub, extra = '') => `<div class="lrow"><span class="lname">${extra || `<button class="lbtn" data-f="${key}">${esc(label)} ›</button>`}${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+    <span class="lstep"><button data-k="${key}" data-d="-1" aria-label="${esc(label)} weniger">${MINUS}</button><b data-v="${key}">0</b><button data-k="${key}" data-d="1" aria-label="${esc(label)} mehr">+</button></span></div>`;
+  const cmdLabel = j => {
+    const a = g.players[j].art[0];
+    return `<button class="lbtn" data-f="c${j}">${a ? `<img alt="" crossorigin="anonymous" src="${h.imgUrl(a, 'art_crop')}">` : ''}von ${esc(g.players[j].name)} ›</button>${life.solo(g) ? `<button class="lbtn small" data-who="${j}">Name, Commander ✎</button>` : ''}`;
+  };
   const ov = openOverlay(`<div class="life-drawer">
     <div class="ldh"><b>${esc(pl.name)}</b><span class="ldlife" data-dl></span></div>
-    ${COUNTERS.slice(0, 1).map(([k, l, s, sub]) => stepRow(k, l, sub, s)).join('')}
+    <p class="small">Tipp auf den Namen einer Marke: Dann zeigt das Feld sie groß an und du zählst dort mit Tippen.</p>
+    ${stepRow('poison', KINDS.poison.long, KINDS.poison.sub)}
     <h3>Commander-Schaden${g.cmdLife ? '' : ' (zieht keine Lebenspunkte ab)'}</h3>
-    ${others.map(j => stepRow('c' + j, 'Commander-Schaden von ' + g.players[j].name, 'ab 21 verloren', 1, life.solo(g) ? `<button class="lbtn" data-rn="${j}">${esc(g.players[j].name)} ✎</button>` : `von ${esc(g.players[j].name)}`)).join('')}
+    ${others.map(j => stepRow('c' + j, 'Commander-Schaden von ' + g.players[j].name, 'ab 21 verloren', cmdLabel(j))).join('')}
     <h3>Weitere Zähler</h3>
-    ${COUNTERS.slice(1).map(([k, l, s, sub]) => stepRow(k, l, sub, s)).join('')}
+    ${['tax', 'xp', 'energy'].map(k => stepRow(k, KINDS[k].long, KINDS[k].sub)).join('')}
+    <h3>Monarch und Initiative</h3>
+    <div class="lmarks">${Object.keys(life.MARKERS).map(m => `<button data-mk="${m}"></button>`).join('')}</div>
+    <h3>Embleme und Notizen</h3>
+    <input class="lnote" data-note maxlength="${life.NOTE_MAX}" autocomplete="off" placeholder="z. B. Emblem: Kreaturen erhalten +1/+1" value="${esc(pl.note)}">
     <div class="buttons"><button class="primary" data-act="done">Fertig</button></div></div>`, { rot, cls: 'drawer' });
   const sync = () => {
     ov.querySelector('[data-dl]').textContent = fmt(pl.life) + ' Lebenspunkte';
-    for (const [k] of COUNTERS) ov.querySelector(`[data-v=${k}]`).textContent = pl[k];
+    for (const k of Object.keys(KINDS)) ov.querySelector(`[data-v=${k}]`).textContent = pl[k];
     for (const j of others) { const b = ov.querySelector(`[data-v=c${j}]`); b.textContent = pl.cmd[j]; b.classList.toggle('bad', pl.cmd[j] >= life.CMD_OUT); }
     ov.querySelector('[data-v=poison]').classList.toggle('bad', pl.poison >= life.POISON_OUT);
+    for (const m of Object.keys(life.MARKERS)) {
+      const b = ov.querySelector(`[data-mk=${m}]`), at = g[m];
+      b.classList.toggle('on', at === i);
+      b.textContent = `${MARK_ICON[m]} ${life.MARKERS[m]}${at === i ? ': hast du' : at != null ? `: hat ${g.players[at].name}` : ''}`;
+    }
   };
   sync();
+  const finish = () => { life.setNote(g, i, ov.querySelector('[data-note]').value); closeOverlay(); changed(); };
   ov.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.act === 'done') { closeOverlay(); changed(); return; }
-    if (b.dataset.rn) { rename(Number(b.dataset.rn)); const j = Number(b.dataset.rn); b.textContent = g.players[j].name + ' ✎'; return; }
-    const d = Number(b.dataset.d), k = b.dataset.k;
+    if (b.dataset.act === 'done') return finish();
+    if (b.dataset.f) { life.setNote(g, i, ov.querySelector('[data-note]').value); closeOverlay(); setFocus(i, b.dataset.f); changed(); return; }
+    if (b.dataset.who) { life.setNote(g, i, ov.querySelector('[data-note]').value); return openPlayer(Number(b.dataset.who), rot, () => openDrawer(i, rot)); }
+    if (b.dataset.mk) { life.toggleMarker(g, b.dataset.mk, i); sync(); paint(); life.save(); return; }
+    const k = b.dataset.k;
     if (!k) return;
-    if (k[0] === 'c') { const j = Number(k.slice(1)), real = life.changeCmd(g, i, j, d); if (real && g.cmdLife) showDelta(i, -real); }
-    else life.changeCounter(g, i, k, d);
+    const real = changeKey(g, i, k, Number(b.dataset.d) * stepOf(k));
+    if (cmdFrom(k) >= 0 && real && g.cmdLife) showDelta(i, -real);
     sync(); paint(); life.save();
   });
 }
@@ -277,6 +479,8 @@ function openMenu() {
   const ov = openOverlay(`<div class="life-menu-body"><h2>Spielmenü</h2>
     ${life.solo(g) ? '' : '<button data-act="first">Startspieler auslosen</button>'}
     <button data-act="restart">Neu starten</button>
+    <button data-act="pause">Pause: zurück zur App</button>
+    <label class="check lsw">${FX_LABEL(fxOn())}</label>
     <label class="check lsw"><input type="checkbox" data-cmdlife ${g.cmdLife ? 'checked' : ''}> Commander-Schaden zieht Lebenspunkte ab</label>
     <button class="danger" data-act="end">Spiel beenden</button>
     <button class="primary" data-act="close">Weiterspielen</button></div>`, { cls: 'menu' });
@@ -285,12 +489,20 @@ function openMenu() {
     const a = e.target.closest('button')?.dataset.act;
     if (a === 'close') closeOverlay();
     else if (a === 'first') { closeOverlay(); drawFirst(); }
+    else if (a === 'pause') { closeOverlay(); life.save(); view = 'start'; renderLife(); document.querySelector('main').scrollTo(0, 0); }   // the game stays, the tabs come back
     else if (a === 'restart') {
       if (!confirm('Das Spiel neu starten? Alle Lebenspunkte und Zähler gehen auf den Anfang zurück.')) return;
+      const back = [...fallen].map(panelOf).filter(Boolean).map(p => ({ rect: p.el.getBoundingClientRect(), rot: p.el.classList.contains('rot') }));
+      holdDead = back.length > 0 && fxOn();
       life.restart(g); closeOverlay(); changed();
+      if (holdDead) {   // the fallen come back; their burnt panels go once the revive effect has drawn its first frame
+        fallen.clear(); charred.clear(); celebrated = false; fx.play('revive', { panels: back });
+        requestAnimationFrame(() => requestAnimationFrame(() => { holdDead = false; syncDead(); }));
+      } else startFx();
     } else if (a === 'end') { closeOverlay(); openEnd(life.suggestion(g)); }
   });
   ov.querySelector('[data-cmdlife]').addEventListener('change', e => { g.cmdLife = e.target.checked; life.save(); });
+  ov.querySelector('[data-fx]').addEventListener('change', e => setFx(e.target.checked));
 }
 
 function drawFirst() {
@@ -324,6 +536,7 @@ function openEnd(hint) {
     const r = e.target.closest('button[data-r]')?.dataset.r;
     if (!r) return;
     h.closeSheet(true);
+    if (r === 'win' && !celebrated) await celebrate(0);   // a win the app could not see by itself (solo, or ended by hand)
     await finish(r);
   };
 }
@@ -340,6 +553,6 @@ async function finish(result) {
   closeOverlay();
   view = 'start';
   renderLife();
-  window.scrollTo(0, 0);
+  document.querySelector('main').scrollTo(0, 0);
   h.toast(msg);
 }

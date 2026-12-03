@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" class="app">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
@@ -17,10 +17,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><img src="icons/icon-192.png" alt=""><div><b>Kartenkiste</b><span>von GonzooTV</span></div></div>
-  <span id="chip" class="chip">Startet …</span>
-</header>
+<header class="top"></header><!-- only the strip behind the phone's status bar: no title bar, the app looks like an app -->
+<div id="chip" class="chip status" role="status" aria-live="polite">Startet …</div>
 
 <main>
   <section id="screen-scan" class="screen">

@@ -17,7 +17,9 @@ const ref = it => ({ key: it.entry.key, id: it.copy.id });
 export function sectionToast(events, prefix = '') {
   if (!events?.length) { if (prefix) ui.toast(prefix); return; }
   const names = [...new Set(events)].map(n => `„${ui.esc(n)}“`);
-  const list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' und ' + names[names.length - 1];
+  // a big import starts many sections at once: name three, count the rest (the toast must not cover the screen)
+  const list = names.length === 1 ? names[0] : names.length > 3 ? names.slice(0, 3).join(', ') + ` und ${names.length - 3} weitere`
+    : names.slice(0, -1).join(', ') + ' und ' + names[names.length - 1];
   ui.toast(`${prefix ? prefix + '<br>' : ''}${names.length === 1 ? 'Neues Fach' : 'Neue Fächer'}: ${list}. Leg ${names.length === 1 ? 'dafür eine Trennkarte' : 'für jedes eine Trennkarte'} an.`, { ms: 7000 });
 }
 
@@ -251,8 +253,8 @@ export function openStorage(view = 'home') {
       <h3>Einstellungen</h3>
       <div class="settings">
         <label>Karten pro Fach <input type="number" inputmode="numeric" min="10" max="1000" step="10" data-cap value="${s.capacity}"></label>
-        <label class="check"><input type="checkbox" data-binder-on ${s.binderOn ? 'checked' : ''}> Ordner ab</label>
-        <label><input type="text" inputmode="decimal" data-min value="${String(s.binderMin).replace('.', ',')}" aria-label="Ordner ab Euro"> €</label>
+        <span class="keep"><label class="check"><input type="checkbox" data-binder-on ${s.binderOn ? 'checked' : ''}> Ordner ab</label>
+        <label><input type="text" inputmode="decimal" data-min value="${String(s.binderMin).replace('.', ',')}" aria-label="Ordner ab Euro"> €</label></span>
         <label class="check"><input type="checkbox" data-bulk-on ${s.bulkOn ? 'checked' : ''}> Bulk-Vorschläge</label>
         <button class="xs" data-act="save-settings">Speichern</button>
       </div>

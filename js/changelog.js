@@ -4,6 +4,48 @@
 
 export const RELEASES = [
   {
+    id: '2026-12-03-hinweise',
+    date: '3. Dezember 2026',
+    title: 'Ruhigere Hinweise',
+    points: [
+      'Wenn beim Einlesen viele neue Fächer entstehen, nennt der Hinweis jetzt nur noch drei davon und zählt den Rest. So bleibt deine Sammlung sichtbar.',
+      'Jeden Hinweis unten kannst du jetzt mit einem Tipp schließen.',
+      'Beim Lebenszähler steht deine Startzahl nicht mehr doppelt da. Das Feld daneben ist nur noch für eine eigene Zahl.',
+    ],
+  },
+  {
+    id: '2026-12-03-asche',
+    date: '3. Dezember 2026',
+    title: 'Feuer im eigenen Feld',
+    points: [
+      'Das Feuer beim Ausscheiden bleibt jetzt im Feld des Spielers und schlägt nicht mehr ins Feld daneben.',
+      'Wer gefallen ist, behält ein verkohltes Feld mit einem glimmenden Totenkopf, bis ihr neu startet. Hast du dich vertippt, tippst du einfach wieder auf das Feld und holst den Spieler zurück.',
+      'Die Animationen kannst du jetzt auch im Reiter „Leben“ vor dem Spielstart ausschalten. Dann bekommst du den ganz normalen Lebenszähler.',
+    ],
+  },
+  {
+    id: '2026-12-03-leben',
+    date: '3. Dezember 2026',
+    title: 'Lebenszähler mit Commander-Bild',
+    points: [
+      'Beim Lebenszähler kann jetzt jeder Spieler auf seinen Namen tippen und seinen Commander suchen. Dessen Bild füllt dann sein ganzes Feld.',
+      'Gift, Commander-Schaden und die anderen Marken tauchen erst im Feld auf, wenn sie zählen. Tippst du eine an, wird sie groß angezeigt und du zählst sie direkt im Feld.',
+      'Monarch, Initiative und eine Notiz für Embleme sind dazugekommen. Das Spiel läuft jetzt im Vollbild, über das Menü kommst du jederzeit zurück zur App.',
+      'Zum Start lodert Feuer oder ein Runenkreis auf, wer ausscheidet, verbrennt, und der Sieger bekommt einen Funkenregen. Startest du neu, kommen die Gefallenen mit einem Lichtschein zurück. Im Spielmenü kannst du die Effekte abschalten.',
+      'Die Leiste mit dem Namen oben ist weg. Wer selbst einen Server mit der MTG-Bibliothek betreibt, findet ganz unten in der Hilfe den neuen Punkt „Eigener Server“.',
+    ],
+  },
+  {
+    id: '2026-12-03-rahmen',
+    date: '3. Dezember 2026',
+    title: 'Ruhigeres Bild am Handy',
+    points: [
+      'Die App steht jetzt fest auf dem Bildschirm. Beim Wischen bewegt sich nur noch der Inhalt nach oben und unten, die Leisten oben und unten bleiben stehen.',
+      'Das Kreuz zum Schließen hat in jedem Fenster eine eigene Leiste und verdeckt keine Preise oder Daten mehr.',
+      'Ein paar Stellen, an denen Text über den Rand lief oder Leerzeichen fehlten, sind behoben.',
+    ],
+  },
+  {
     id: '2026-12-03-import',
     date: '3. Dezember 2026',
     title: 'Import, Export, Zustand und Notizen',
