@@ -1,86 +1,92 @@
 {
- "version": "43de90527d1d",
- "pack_date": "2026-12-03",
- "size": 61227314,
- "gz": 31474166,
+ "version": "a65253b39028",
+ "pack_date": "2026-12-29",
+ "size": 61799279,
+ "gz": 30568247,
  "files": [
   {
    "path": "vendor/opencv.js",
    "size": 10378215,
-   "gz": 3414124,
+   "gz": 3389393,
    "hash": "19b46167b59efbef"
   },
   {
    "path": "vendor/ort.wasm.min.mjs",
    "size": 48259,
-   "gz": 15735,
+   "gz": 15621,
    "hash": "6ef726f355b79112"
   },
   {
    "path": "vendor/ort-wasm-simd-threaded.mjs",
    "size": 20856,
-   "gz": 8475,
+   "gz": 8391,
    "hash": "30dd851d9c006229"
   },
   {
    "path": "vendor/ort-wasm-simd-threaded.wasm",
    "size": 11210254,
-   "gz": 2919994,
+   "gz": 2878594,
    "hash": "71aef04959c5c1b6"
   },
   {
    "path": "models/det.onnx",
    "size": 9929594,
-   "gz": 8030637,
+   "gz": 8054230,
    "hash": "090f04abcd9d9a74"
   },
   {
    "path": "models/rec_latin.onnx",
    "size": 7904513,
-   "gz": 7260306,
+   "gz": 7266465,
    "hash": "b20bd37c168a570f"
   },
   {
    "path": "models/rec_latin_dict.json",
    "size": 3146,
-   "gz": 1245,
+   "gz": 1183,
    "hash": "7f782706e39aee49"
   },
   {
    "path": "pack/names.json",
-   "size": 4694102,
-   "gz": 2066739,
-   "hash": "a5f0ad957344143e"
+   "size": 4694355,
+   "gz": 1947036,
+   "hash": "7c53e69f47ed253b"
   },
   {
    "path": "pack/prints.json",
-   "size": 14058325,
-   "gz": 5949833,
-   "hash": "18e7afb4a0c9a123"
+   "size": 14146388,
+   "gz": 5034261,
+   "hash": "ff1e414e45f7f246"
   },
   {
    "path": "pack/art.bin",
-   "size": 797920,
-   "gz": 790150,
-   "hash": "414db74e29dcd6b6"
+   "size": 798464,
+   "gz": 791164,
+   "hash": "89a8a93e295e2c6a"
   },
   {
    "path": "pack/art.json",
-   "size": 316147,
-   "gz": 146216,
-   "hash": "2eb80d2570f0261e"
+   "size": 316622,
+   "gz": 146215,
+   "hash": "e53761c5a6223afa"
   },
   {
    "path": "pack/sets.json",
    "size": 7072,
-   "gz": 2794,
+   "gz": 2659,
    "hash": "c74852e441ef2642"
   },
   {
    "path": "pack/roles.json",
-   "size": 1858911,
-   "gz": 867918,
-   "hash": "5a522efb01015286"
+   "size": 2128867,
+   "gz": 928736,
+   "hash": "8f8e5007ffbc6ddf"
+  },
+  {
+   "path": "pack/migrations.json",
+   "size": 212674,
+   "gz": 104299,
+   "hash": "7c5f95bee4d2e90e"
   }
  ]
 }

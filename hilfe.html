@@ -15,7 +15,13 @@
 <main id="help"></main>
 <script type="module">
   import { helpHtml } from './js/help.js';
+  import { t, isEn } from './js/i18n.js';
   document.getElementById('help').innerHTML = helpHtml({ inApp: false });
+  if (isEn) {
+    document.title = t('Kartenkiste · So funktioniert die App');
+    document.querySelector('.brand span').textContent = t('von GonzooTV');
+    document.querySelector('header .btn').textContent = t('Zur App');
+  }
 </script>
 </body>
 </html>
