@@ -1,8 +1,115 @@
 // "Was ist neu?": the release notes friends see once after their installed app has updated itself (newest first).
 // Every new release only needs a new entry at the TOP: a new id, the date, a title and 3 to 5 short German sentences without
 // technical words. The app remembers the last id a person has seen (IndexedDB meta 'lastSeenRelease').
+// Since the English version (2026-12-06) every new entry also gets `en: { date, title, points }`. In English the app shows
+// only entries with an `en` part (people who use English installed after the older entries anyway).
 
 export const RELEASES = [
+  {
+    id: '2026-12-07-sicherung-pruefung',
+    date: '7. Dezember 2026',
+    title: 'Sicherungen werden genauer geprüft',
+    points: [
+      'Beim Laden einer Sicherung schaut die App jetzt genauer hin, was in der Datei steht.',
+      'Das ist vor allem wichtig, wenn dir jemand anderes seine Sicherung schickt.',
+      'An deiner Sammlung ändert sich dadurch nichts.',
+    ],
+    en: {
+      date: 'December 7, 2026',
+      title: 'Backups are checked more closely',
+      points: [
+        'When you load a backup, the app now looks more closely at what is in the file.',
+        'This matters most when someone else sends you their backup.',
+        'Nothing changes in your collection.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-07-zubehoer-rangliste',
+    date: '7. Dezember 2026',
+    title: 'Zubehör als Rangliste',
+    points: [
+      'Im Reiter Zubehör stehen die Produkte jetzt als Rangliste, Platz 1 ist meine erste Empfehlung.',
+      'Jede Art bekommt ihre eigene Liste, zum Beispiel Ordner, Boxen und Trennkarten getrennt.',
+      'Unter jedem Produkt steht kurz, warum es auf diesem Platz ist.',
+    ],
+    en: {
+      date: 'December 7, 2026',
+      title: 'Gear as a ranking',
+      points: [
+        'The Gear tab now shows the products as a ranking, number 1 is my first pick.',
+        'Every kind of product gets its own list, for example binders, boxes and dividers separately.',
+        'Each product says in a few words why it sits in that place.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-07-zubehoer-katalog',
+    date: '7. Dezember 2026',
+    title: 'Zubehör mit Katalog',
+    points: [
+      'Der Reiter Zubehör hat neue Bilder und ist aufgeräumter.',
+      'Oben in jeder Kategorie führt ein Link zum ganzen Katalog bei Amazon. Dort siehst du alle Produkte mit Fotos, Preisen und Bewertungen nebeneinander.',
+      'Darunter findest du wie bisher jedes Produkt einzeln mit einer kurzen Beschreibung.',
+    ],
+    en: {
+      date: 'December 7, 2026',
+      title: 'Gear with a catalog',
+      points: [
+        'The Gear tab has new pictures and a cleaner look.',
+        'At the top of each category, a link opens the whole catalog on Amazon, with photos, prices and ratings side by side.',
+        'Below it you still find every product on its own with a short description.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-06-zubehoer',
+    date: '6. Dezember 2026',
+    title: 'Viel mehr Zubehör',
+    points: [
+      'Im Reiter Zubehör findest du jetzt 40 ausgesuchte Produkte, von Kartenhüllen über Deckboxen und Ordner bis zu Würfeln.',
+      'Tippe auf eine Kategorie, dann siehst du die Produkte, jeweils mit einer kurzen Beschreibung.',
+      'In den meisten Kategorien gibt es günstige Einsteiger-Produkte und hochwertigere Alternativen.',
+    ],
+    en: {
+      date: 'December 6, 2026',
+      title: 'Much more gear',
+      points: [
+        'The Gear tab now lists 40 hand-picked products, from sleeves and deck boxes to binders and dice.',
+        'Tap a category to see its products, each with a short description.',
+        'Most categories have cheaper starter picks and higher-quality alternatives.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-06-englisch',
+    date: '6. Dezember 2026',
+    title: 'Die Kartenkiste auf Englisch',
+    points: [
+      'Die App gibt es jetzt auch auf Englisch. Wer sie neu einrichtet, wird beim ersten Start gefragt, welche Sprache er spricht.',
+      'Deine App bleibt auf Deutsch. Umstellen kannst du die Sprache jederzeit ganz oben in der Hilfe.',
+      'Auf Englisch zeigt die App die Preise in US-Dollar, weil die meisten englischsprachigen Spieler damit rechnen.',
+    ],
+    en: {
+      date: 'December 6, 2026',
+      title: 'Kartenkiste in English',
+      points: [
+        'The app now speaks English. New users are asked which language they speak on the first start.',
+        'You can switch the language anytime at the top of Help.',
+        'In English, prices are shown in US dollars.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-04-effekte',
+    date: '4. Dezember 2026',
+    title: 'Effekte im Vordergrund',
+    points: [
+      'Die Animationen im Lebenszähler laufen jetzt über dem Menü-Knopf in der Mitte und werden nicht mehr von ihm verdeckt.',
+      'Der Runenkreis zum Duellbeginn dreht sich etwas ruhiger.',
+      'Ein Tipp auf den Bildschirm überspringt die Animation wie bisher.',
+    ],
+  },
   {
     id: '2026-12-03-hinweise',
     date: '3. Dezember 2026',

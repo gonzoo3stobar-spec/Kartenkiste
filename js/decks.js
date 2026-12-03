@@ -4,16 +4,17 @@
 
 import * as store from './store.js';
 import { canBeCommander, checkDeck } from './commander.js';
+import { t } from './i18n.js';
 
 const now = () => new Date().toISOString();
 const slim = c => ({ oracle_id: c.oracle_id, card_id: c.card_id, name: c.name, printed_name: c.printed_name || null });
 export const deckList = () => [...store.decks.values()].sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
 
 export async function createDeck(name) {
-  const d = { id: store.deckId(), name: String(name || '').trim() || 'Neues Deck', created: now(), updated: now(), commanders: [], cards: [] };
+  const d = { id: store.deckId(), name: String(name || '').trim() || t('Neues Deck'), created: now(), updated: now(), commanders: [], cards: [] };
   return store.saveDeck(d);
 }
-export const renameDeck = (id, name) => store.saveDeck({ ...store.decks.get(id), name: String(name || '').trim() || 'Deck' });
+export const renameDeck = (id, name) => store.saveDeck({ ...store.decks.get(id), name: String(name || '').trim() || t('Deck') });
 export const removeDeck = id => store.deleteDeck(id);
 
 /** adds qty copies of a card to the main deck -> the deck. A card that is the commander of this deck is not added twice. */
@@ -37,9 +38,9 @@ export async function setQty(id, oid, qty) {
 export async function setCommander(id, card) {
   const d = store.decks.get(id);
   const can = canBeCommander(card.oracle_id);
-  if (can.ok === false) return { ok: false, message: `„${card.printed_name || card.name}“ kann nicht Commander sein (${can.reason}).` };
+  if (can.ok === false) return { ok: false, message: t('„{name}“ kann nicht Commander sein ({reason}).', { name: card.printed_name || card.name, reason: can.reason }) };
   if (d.commanders.some(c => c.oracle_id === card.oracle_id)) return { ok: true, message: '' };
-  if (d.commanders.length >= 2) return { ok: false, message: 'Ein Deck hat höchstens zwei Commander. Nimm zuerst einen heraus.' };
+  if (d.commanders.length >= 2) return { ok: false, message: t('Ein Deck hat höchstens zwei Commander. Nimm zuerst einen heraus.') };
   const cards = d.cards.filter(c => c.oracle_id !== card.oracle_id);
   await store.saveDeck({ ...d, commanders: [...d.commanders, slim(card)], cards });
   return { ok: true, message: '' };

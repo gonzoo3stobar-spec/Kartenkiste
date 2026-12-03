@@ -48,6 +48,9 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px; }
 .cam.busy::after { content: 'Erkenne …'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); font-weight: 700; font-size: 18px; }
 #guide { position: absolute; border: 2px dashed rgba(255, 140, 0, .8); border-radius: 14px; pointer-events: none; display: none; transition: border-color .2s; }
 #guide.found { border-color: var(--ok); border-style: solid; }
+#guide.fail { border-color: #e53935; border-style: solid; border-width: 4px; box-shadow: inset 0 0 14px rgba(229, 57, 53, .45); animation: guide-fail .4s ease-in-out 2; }
+@keyframes guide-fail { 50% { border-color: #ff5a52; box-shadow: 0 0 0 5px rgba(229, 57, 53, .75), inset 0 0 30px rgba(229, 57, 53, .8); } }
+@media (prefers-reduced-motion: reduce) { #guide.fail { animation: none; } }
 .hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(0, 0, 0, .65); padding: 6px 14px; border-radius: 99px; font-size: 14px; white-space: nowrap; }
 .hint.found { background: var(--ok); color: #071; color: #fff; font-weight: 700; }
 .hint.near { background: var(--accent); color: #111; font-weight: 700; white-space: normal; text-align: center; max-width: 92%; }
@@ -352,6 +355,7 @@ body.playing main { padding: 0; max-width: none; }
 .lp.pick { box-shadow: inset 0 0 0 6px var(--accent); }
 .lp-tap { position: absolute; inset: 0; touch-action: none; }
 .lp-name { position: absolute; top: 6px; left: 8px; max-width: calc(100% - 92px); min-height: 38px; padding: 4px 14px; border-radius: 99px; border: 0; background: rgba(0, 0, 0, .35); color: #fff; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; z-index: 2; }
+html[lang=en] .lp-name { max-width: calc(100% - 106px); }   /* "Counters" is wider than "Marken" */
 .lp-name.solo-name { display: flex; align-items: center; pointer-events: none; font-weight: 600; }
 .lp-hint { position: absolute; top: 50%; transform: translateY(-50%); font-size: 34px; opacity: .22; pointer-events: none; font-weight: 300; }
 .lp-hint.l { left: 12px; } .lp-hint.r { right: 12px; }
@@ -412,7 +416,7 @@ body.playing main { padding: 0; max-width: none; }
 
 /* effects (js/fx.js) and panel frames: own dark fantasy look, no card frames of the real game */
 .fx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
-.life-game > .fx-canvas { position: absolute; z-index: 4; }   /* inside the game: above the panels, under the menu button */
+.life-game > .fx-canvas { position: absolute; z-index: 7; }   /* inside the game: above the panels AND the menu button (Gonzo 04.12.) */
 /* frame "Glut": bronze edge, embers glowing inside in the player's colour */
 .life-game.frame-glut .lp::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; border: 2px solid transparent;
   background: linear-gradient(155deg, #e2a35c, #4a2c16 22%, #1a0e07 50%, #6b4220 78%, #f0b26a) border-box;
@@ -470,15 +474,16 @@ body.playing main { padding: 0; max-width: none; }
 .buyone li { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
 .buyone a { color: var(--accent); white-space: nowrap; }
 
-/* Tab "Zubehör" (category tiles -> Amazon storefront lists) */
-.z-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
-.z-tile { display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 10px; }
-.z-tile:active { transform: scale(.97); }
-.z-tile b { font-size: 15px; margin-top: 6px; }
-.z-pic { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 35% 30%, #4a3a26, #1a1510 75%); }
-.z-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.z-dice { width: 100%; height: 100%; display: block; }
-.z-ki { position: absolute; left: 6px; bottom: 6px; font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #ddd; }
+/* Tab "Zubehör" (category rows without pictures -> sheet with products) */
+.z-grid { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.z-tile { font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 56px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.z-tile:active { transform: scale(.98); }
+.z-pic { width: 56px; height: 56px; flex: none; border-radius: 10px; object-fit: cover; }
+.z-tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.z-tile b { font-size: 16px; }
+.z-count { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.z-catalog-line { margin: 4px 0 8px; }
+.z-catalog { color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; }
 .z-ad { margin-top: 4px; }
 .tabs button { font-size: min(13px, 3.15vw); padding-left: 1px; padding-right: 1px; }   /* six tabs: "Sammlung" in bold fits at 360 px */
 
@@ -506,3 +511,27 @@ html.app main > .screen { max-width: 640px; margin: 0 auto; }
 html.app .tabs { position: relative; flex: none; }
 html.app body.playing main { padding: 0; overflow: hidden; }
 .intro, .life-ov { overscroll-behavior: contain; }
+
+/* language: switch on top of Hilfe, first-start question (i18n.js) */
+.lang-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; }
+.lang-row .seg { display: flex; gap: 6px; }
+.lang-row .seg button { min-width: 92px; }
+.lang-row .seg button.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+.lang-pick h2 { margin: 6px 0; }
+.lang-pick h2 + h2 { font-size: 18px; color: var(--muted, #9aa0a6); font-weight: 600; }
+.lang-pick .buttons { margin-top: 22px; }
+.lang-pick .buttons button { font-size: 18px; min-height: 52px; }
+.lang-pick .small { margin: 6px 0 0; }
+
+/* Zubehör: product sheet of one category */
+.z-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.z-prod { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.z-prod:active { transform: scale(.98); }
+.z-prod-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.z-prod-text b { font-size: 15px; hyphens: auto; overflow-wrap: anywhere; }
+.z-grade { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); align-self: flex-start; }
+.z-grade.z-P { color: var(--accent); border-color: var(--accent); }
+.z-go { color: var(--accent); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.z-group { margin: 16px 0 0; font-size: 15px; color: var(--muted); font-weight: 600; }
+.z-rank { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; border: 1px solid var(--line); color: var(--muted); }
+.z-rank1 { border-color: var(--accent); color: var(--accent); }

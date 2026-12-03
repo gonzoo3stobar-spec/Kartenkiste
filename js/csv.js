@@ -9,6 +9,7 @@ import * as store from './store.js';
 import { normalizeName } from './match.js';
 import { matchLine, printingsOf, defaultPrinting } from './typing.js';
 import { shareFile } from './backup.js';
+import { t, tn, LOCALE } from './i18n.js';
 
 let h = null;   // { ctx(), cardOf(i), openSheet, closeSheet, toast, esc, afterImport() }
 export function initCsv(helpers) { h = helpers; }
@@ -72,14 +73,14 @@ const truthy = v => ['foil', 'etched', 'yes', 'true', '1', 'y', 'x'].includes(St
  *  skipped: [{line, name, reason}] }; fmt null: not a collection file */
 export function readRows(text) {
   const all = parseCsv(text);
-  if (!all.length) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: 'Die Datei ist leer.' }] };
+  if (!all.length) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: t('Die Datei ist leer.') }] };
   const head = all[0].map(x => String(x).trim().toLowerCase());
   const has = k => head.includes(k);
   const fmt = has('scryfall id') || has('manabox id') || has('set code') ? 'manabox'
     : has('edition') && has('count') ? 'moxfield'
       : has('name') && (has('count') || has('quantity') || has('qty')) ? 'generic' : null;
-  if (!fmt) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: 'Die Datei hat kein bekanntes Format. Die Kartenkiste liest CSV-Dateien von Moxfield und ManaBox.' }] };
-  if (all.length - 1 > MAX_ROWS) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: 'Die Datei hat zu viele Zeilen (höchstens 50.000).' }] };
+  if (!fmt) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: t('Die Datei hat kein bekanntes Format. Die Kartenkiste liest CSV-Dateien von Moxfield und ManaBox.') }] };
+  if (all.length - 1 > MAX_ROWS) return { fmt: null, rows: [], skipped: [{ line: 1, name: '', reason: t('Die Datei hat zu viele Zeilen (höchstens 50.000).') }] };
   const col = (r, ...keys) => { for (const k of keys) { const i = head.indexOf(k); if (i >= 0 && r[i] != null && String(r[i]).trim() !== '') return String(r[i]).trim(); } return ''; };
   const rows = [], skipped = [];
   for (let n = 1; n < all.length; n++) {
@@ -88,7 +89,7 @@ export function readRows(text) {
     const sidRaw = col(r, 'scryfall id').toLowerCase();
     const countText = col(r, 'count', 'quantity', 'qty');
     const qty = countText ? Math.floor(Number(countText.replace(',', '.'))) : 1;
-    if ((!name && !UUID.test(sidRaw)) || !(qty > 0)) { skipped.push({ line, name, reason: 'Zeile ohne Kartenname oder Anzahl.' }); continue; }
+    if ((!name && !UUID.test(sidRaw)) || !(qty > 0)) { skipped.push({ line, name, reason: t('Zeile ohne Kartenname oder Anzahl.') }); continue; }
     rows.push({ line, name, qty: Math.min(MAX_QTY, qty), set: col(r, fmt === 'manabox' ? 'set code' : 'edition', 'set code', 'set').toLowerCase(),
       cn: col(r, 'collector number'), sid: UUID.test(sidRaw) ? sidRaw : '', lang: LANG_IN[col(r, 'language').toLowerCase()] || null,
       foil: truthy(col(r, 'foil')) ? 1 : 0, proxy: truthy(col(r, 'proxy')) ? 1 : 0, cond: condIn(col(r, 'condition')),
@@ -157,42 +158,39 @@ export function csvFile(d = new Date()) {
 }
 
 // ---- the sheet ----------------------------------------------------------------------------------------------------------------
-const FMT_NAME = { moxfield: 'Moxfield', manabox: 'ManaBox', generic: 'einfache Liste' };
-const plural = (n, one, many) => `${Number(n).toLocaleString('de-DE')} ${n === 1 ? one : many}`;
+const FMT_NAME = { moxfield: 'Moxfield', manabox: 'ManaBox', generic: t('einfache Liste') };
+const num = n => Number(n).toLocaleString(LOCALE);
 
 export function openCsv() {
-  const b = h.openSheet(`<h2>Import und Export</h2>
-    <p class="small">Hier holst du deine Sammlung aus einer anderen App in die Kartenkiste oder nimmst sie dorthin mit. Die Kartenkiste
-    liest und schreibt dafür CSV-Dateien, wie Moxfield und ManaBox sie verwenden.</p>
-    <h3>Sammlung importieren</h3>
-    <p class="small">Exportiere deine Sammlung in Moxfield oder ManaBox als CSV-Datei und wähle die Datei hier aus. Die Karten kommen zu
-    deiner Sammlung dazu, es wird nichts ersetzt. Bevor etwas gespeichert wird, zeigt dir die App, was sie gefunden hat.</p>
-    <div class="buttons"><button class="primary" data-act="pick">CSV-Datei auswählen</button></div>
+  const b = h.openSheet(`<h2>${t('Import und Export')}</h2>
+    <p class="small">${t('Hier holst du deine Sammlung aus einer anderen App in die Kartenkiste oder nimmst sie dorthin mit. Die Kartenkiste\n    liest und schreibt dafür CSV-Dateien, wie Moxfield und ManaBox sie verwenden.')}</p>
+    <h3>${t('Sammlung importieren')}</h3>
+    <p class="small">${t('Exportiere deine Sammlung in Moxfield oder ManaBox als CSV-Datei und wähle die Datei hier aus. Die Karten kommen zu\n    deiner Sammlung dazu, es wird nichts ersetzt. Bevor etwas gespeichert wird, zeigt dir die App, was sie gefunden hat.')}</p>
+    <div class="buttons"><button class="primary" data-act="pick">${t('CSV-Datei auswählen')}</button></div>
     <input type="file" data-file accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden>
     <div data-preview></div>
-    <h3>Sammlung exportieren</h3>
-    <p class="small">Die Datei hat das Format von Moxfield, das auch ManaBox und viele andere Apps einlesen. Fächer und Ordner stehen
-    nicht darin, dafür ist die Sicherungsdatei da.</p>
-    <div class="buttons"><button data-act="export">CSV-Datei speichern</button></div>`);
+    <h3>${t('Sammlung exportieren')}</h3>
+    <p class="small">${t('Die Datei hat das Format von Moxfield, das auch ManaBox und viele andere Apps einlesen. Fächer und Ordner stehen\n    nicht darin, dafür ist die Sicherungsdatei da.')}</p>
+    <div class="buttons"><button data-act="export">${t('CSV-Datei speichern')}</button></div>`);
   const input = b.querySelector('[data-file]'), prev = b.querySelector('[data-preview]');
   b.querySelector('[data-act=pick]').onclick = () => {
-    if (!h.ctx()) { h.toast('Die Kartenliste lädt noch. Gleich nochmal versuchen.'); return; }
+    if (!h.ctx()) { h.toast(t('Die Kartenliste lädt noch. Gleich nochmal versuchen.')); return; }
     input.click();
   };
   b.querySelector('[data-act=export]').onclick = () => {
-    if (!store.items.size) { h.toast('Die Sammlung ist noch leer.'); return; }
+    if (!store.items.size) { h.toast(t('Die Sammlung ist noch leer.')); return; }
     // no await before shareFile(): Safari only opens the share sheet straight from the tap
-    shareFile(csvFile(), 'Kartenkiste-Sammlung').then(how => {
-      if (how !== 'cancelled') h.toast(how === 'shared' ? 'CSV-Datei weitergegeben.' : 'CSV-Datei heruntergeladen (Ordner „Downloads“).', { ms: 5000 });
+    shareFile(csvFile(), t('Kartenkiste-Sammlung')).then(how => {
+      if (how !== 'cancelled') h.toast(how === 'shared' ? t('CSV-Datei weitergegeben.') : t('CSV-Datei heruntergeladen (Ordner „Downloads“).'), { ms: 5000 });
     });
   };
   input.onchange = async () => {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (file.size > MAX_BYTES) { h.toast('Die Datei ist zu groß (höchstens 10 MB).', { ms: 6000 }); return; }
+    if (file.size > MAX_BYTES) { h.toast(t('Die Datei ist zu groß (höchstens 10 MB).'), { ms: 6000 }); return; }
     let text;
-    try { text = await file.text(); } catch { h.toast('Die Datei konnte nicht gelesen werden.'); return; }
+    try { text = await file.text(); } catch { h.toast(t('Die Datei konnte nicht gelesen werden.')); return; }
     await preview(prev, text);
   };
 }
@@ -200,8 +198,8 @@ export function openCsv() {
 async function preview(el, text) {
   const esc = h.esc;
   const { fmt, rows, skipped } = readRows(text);
-  if (!fmt) { el.innerHTML = `<div class="box"><p class="bad">${esc(skipped[0]?.reason || 'Die Datei konnte nicht gelesen werden.')}</p></div>`; return; }
-  el.innerHTML = '<div class="box small" data-prog>Die App sucht die Karten …</div>';
+  if (!fmt) { el.innerHTML = `<div class="box"><p class="bad">${esc(skipped[0]?.reason || t('Die Datei konnte nicht gelesen werden.'))}</p></div>`; return; }
+  el.innerHTML = `<div class="box small" data-prog>${t('Die App sucht die Karten …')}</div>`;
   const prog = el.querySelector('[data-prog]');
   const found = [];
   let t0 = performance.now();
@@ -210,10 +208,10 @@ async function preview(el, text) {
     let card = null;
     try { card = resolveRow(r); } catch (e) { console.warn('csv row', r.line, e); }
     if (card) found.push({ ...r, card });
-    else skipped.push({ line: r.line, name: r.name, reason: `Karte nicht gefunden${r.set && r.cn ? ` (${r.set.toUpperCase()} ${r.cn})` : ''}.` });
+    else skipped.push({ line: r.line, name: r.name, reason: r.set && r.cn ? t('Karte nicht gefunden ({set} {cn}).', { set: r.set.toUpperCase(), cn: r.cn }) : t('Karte nicht gefunden.') });
     if (performance.now() - t0 > 60) {   // let the screen breathe
       if (!el.isConnected) return;
-      prog.textContent = `Die App sucht die Karten: Zeile ${i + 1} von ${rows.length} …`;
+      prog.textContent = t('Die App sucht die Karten: Zeile {i} von {n} …', { i: i + 1, n: rows.length });
       await new Promise(res => setTimeout(res, 0));
       t0 = performance.now();
     }
@@ -223,14 +221,14 @@ async function preview(el, text) {
   const total = found.reduce((s, r) => s + r.qty, 0);
   const tooMany = total + store.totalCount() > MAX_COPIES;
   el.innerHTML = `<div class="box">
-    <p><b>${plural(total, 'Karte', 'Karten')}</b> in ${plural(found.length, 'Zeile', 'Zeilen')} gefunden <span class="small">(Format: ${esc(FMT_NAME[fmt])})</span>.</p>
-    ${skipped.length ? `<p class="small bad">${plural(skipped.length, 'Zeile wurde', 'Zeilen wurden')} nicht erkannt und ${skipped.length === 1 ? 'wird' : 'werden'} übersprungen:</p>
-      <ul class="small skiplist">${skipped.slice(0, 30).map(s => `<li>Zeile ${s.line}${s.name ? ': ' + esc(s.name) : ''} · ${esc(s.reason)}</li>`).join('')}
-      ${skipped.length > 30 ? `<li>… und ${skipped.length - 30} weitere.</li>` : ''}</ul>` : ''}
-    ${tooMany ? '<p class="bad">Zusammen mit deiner Sammlung wären das mehr als 100.000 Karten. So viele fasst die App nicht.</p>' : ''}
-    ${store.items.size && found.length ? '<p class="small">Die Karten kommen zu deiner Sammlung dazu. Speichere vorher eine Sicherung, wenn du den Import später zurücknehmen können willst.</p>' : ''}
-    <div class="buttons"><button class="primary" data-act="add" ${found.length && !tooMany ? '' : 'disabled'}>${plural(total, 'Karte', 'Karten')} hinzufügen</button>
-      <button data-act="cancel">Abbrechen</button></div></div>`;
+    <p>${t('<b>{cards}</b> in {rows} gefunden <span class="small">(Format: {fmt})</span>.', { cards: tn(total, '{n} Karte', '{n} Karten', { n: num(total) }), rows: tn(found.length, '{n} Zeile', '{n} Zeilen', { n: num(found.length) }), fmt: esc(FMT_NAME[fmt]) })}</p>
+    ${skipped.length ? `<p class="small bad">${tn(skipped.length, '{n} Zeile wurde nicht erkannt und wird übersprungen:', '{n} Zeilen wurden nicht erkannt und werden übersprungen:', { n: num(skipped.length) })}</p>
+      <ul class="small skiplist">${skipped.slice(0, 30).map(s => `<li>${t('Zeile {n}', { n: s.line })}${s.name ? ': ' + esc(s.name) : ''} · ${esc(s.reason)}</li>`).join('')}
+      ${skipped.length > 30 ? `<li>${t('… und {n} weitere.', { n: skipped.length - 30 })}</li>` : ''}</ul>` : ''}
+    ${tooMany ? `<p class="bad">${t('Zusammen mit deiner Sammlung wären das mehr als 100.000 Karten. So viele fasst die App nicht.')}</p>` : ''}
+    ${store.items.size && found.length ? `<p class="small">${t('Die Karten kommen zu deiner Sammlung dazu. Speichere vorher eine Sicherung, wenn du den Import später zurücknehmen können willst.')}</p>` : ''}
+    <div class="buttons"><button class="primary" data-act="add" ${found.length && !tooMany ? '' : 'disabled'}>${tn(total, '{n} Karte hinzufügen', '{n} Karten hinzufügen', { n: num(total) })}</button>
+      <button data-act="cancel">${t('Abbrechen')}</button></div></div>`;
   el.scrollIntoView?.({ block: 'nearest' });
   el.querySelector('[data-act=cancel]').onclick = () => { el.innerHTML = ''; };
   el.querySelector('[data-act=add]').onclick = async ev => {
@@ -238,6 +236,6 @@ async function preview(el, text) {
     const n = await store.addMany(found);
     await h.afterImport();
     h.closeSheet();
-    h.toast(`${plural(n, 'Karte', 'Karten')} importiert. Sie liegen jetzt bei „Einsortieren“.`, { ms: 6000 });
+    h.toast(tn(n, '{n} Karte importiert. Sie liegen jetzt bei „Einsortieren“.', '{n} Karten importiert. Sie liegen jetzt bei „Einsortieren“.', { n: num(n) }), { ms: 6000 });
   };
 }

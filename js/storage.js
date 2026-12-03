@@ -16,21 +16,22 @@
 // Copies live in the store entries (store.js: copies [{id, h, b, at, s}]); a copy is addressed as {key, id}.
 
 import * as store from './store.js';
-import { priceOf } from './prices.js';
+import { priceOf, fmtPrice, CUR } from './prices.js';
+import { t, LOCALE } from './i18n.js';
 
 export const ROLE_KEYS = ['wipe', 'removal', 'interaction', 'draw', 'ramp', 'tutor', 'synergy', 'land'];
-export const ROLE_LABELS = { wipe: 'Massenvernichtung', removal: 'Removal', interaction: 'Konter & Schutz', draw: 'Kartenziehen',
-  ramp: 'Ramp', tutor: 'Tutoren', synergy: 'Kreaturen & Synergie', land: 'Länder', bulk: 'Bulk',
-  white: 'Weiß', blue: 'Blau', black: 'Schwarz', red: 'Rot', green: 'Grün', multi: 'Mehrfarbig', colorless: 'Farblos & Artefakte',
-  creature: 'Kreaturen', instant: 'Spontanzauber', sorcery: 'Hexereien', artifact: 'Artefakte', enchantment: 'Verzauberungen',
-  planeswalker: 'Planeswalker', other: 'Sonstige' };
+export const ROLE_LABELS = { wipe: t('Massenvernichtung'), removal: t('Removal'), interaction: t('Konter & Schutz'), draw: t('Kartenziehen'),
+  ramp: t('Ramp'), tutor: t('Tutoren'), synergy: t('Kreaturen & Synergie'), land: t('Länder'), bulk: t('Bulk'),
+  white: t('Weiß'), blue: t('Blau'), black: t('Schwarz'), red: t('Rot'), green: t('Grün'), multi: t('Mehrfarbig'), colorless: t('Farblos & Artefakte'),
+  creature: t('Kreaturen'), instant: t('Spontanzauber'), sorcery: t('Hexereien'), artifact: t('Artefakte'), enchantment: t('Verzauberungen'),
+  planeswalker: t('Planeswalker'), other: t('Sonstige') };
 export const SYSTEMS = {
-  color: { label: 'Nach Farbe', byName: true, keys: ['white', 'blue', 'black', 'red', 'green', 'multi', 'colorless', 'land'],
-    help: 'Ein Fach je Farbe, dazu Mehrfarbig, Farblos & Artefakte und Länder. Im Fach nach Name.' },
-  type: { label: 'Nach Kartentyp', byName: false, keys: ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'other', 'land'],
-    help: 'Ein Fach je Kartentyp: Kreaturen, Spontanzauber, Hexereien und so weiter. Im Fach nach Farbe und Name.' },
-  role: { label: 'Nach Aufgabe', byName: false, keys: ROLE_KEYS,
-    help: 'Ein Fach je Aufgabe im Commander, zum Beispiel Removal, Kartenziehen oder Ramp. Im Fach nach Farbe und Name.' },
+  color: { label: t('Nach Farbe'), byName: true, keys: ['white', 'blue', 'black', 'red', 'green', 'multi', 'colorless', 'land'],
+    help: t('Ein Fach je Farbe, dazu Mehrfarbig, Farblos & Artefakte und Länder. Im Fach nach Name.') },
+  type: { label: t('Nach Kartentyp'), byName: false, keys: ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'other', 'land'],
+    help: t('Ein Fach je Kartentyp: Kreaturen, Spontanzauber, Hexereien und so weiter. Im Fach nach Farbe und Name.') },
+  role: { label: t('Nach Aufgabe'), byName: false, keys: ROLE_KEYS,
+    help: t('Ein Fach je Aufgabe im Commander, zum Beispiel Removal, Kartenziehen oder Ramp. Im Fach nach Farbe und Name.') },
 };
 export const BULK = 'bulk';
 export const ALL_KEYS = [...new Set([...Object.values(SYSTEMS).flatMap(x => x.keys), BULK])];
@@ -42,8 +43,9 @@ const COLOUR_KEY = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', M:
 const TYPE_KEY = { C: 'creature', I: 'instant', S: 'sorcery', A: 'artifact', E: 'enchantment', P: 'planeswalker', L: 'land', O: 'other' };
 const ROOT = new URL('../', import.meta.url);
 
-const fmtNum = n => Number(n).toLocaleString('de-DE');
-export const fmtEur = v => v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const fmtNum = n => Number(n).toLocaleString(LOCALE);
+// amounts in the main currency (prices.js CUR: Euro in German, US dollar in English; the thresholds are the same numbers)
+export const fmtEur = v => v == null ? '–' : fmtPrice({ value: v, cur: CUR });
 
 // ---- function data (pack/roles.json) ------------------------------------------------------------------------------------
 let roles = null, rolesP = null;
@@ -142,11 +144,11 @@ export function groupOf(entry, system = settings.system) {
 // ---- places -------------------------------------------------------------------------------------------------------------
 export const homeRole = h => h ? h.split(':')[0] : null;
 export function sectionName(h) {
-  if (!h) return 'noch ohne Fach';
+  if (!h) return t('noch ohne Fach');
   const [role, n] = h.split(':');
   return (ROLE_LABELS[role] || role) + (Number(n) > 1 ? ' ' + n : '');
 }
-export const placeName = c => c.b ? 'Ordner' : sectionName(c.h);
+export const placeName = c => c.b ? t('Ordner') : sectionName(c.h);
 const placeSort = c => {
   const o = order();
   if (c.b) return [o.length + 51, 0];
@@ -178,7 +180,7 @@ export function placesText(entry) {
 }
 
 /** price per copy in EUR (null: no EUR price known, or a proxy: it is worth nothing and never a binder / Bulk card) */
-export const eurOf = entry => { if (entry.proxy) return null; const p = priceOf(entry); return p && p.cur === '€' ? p.value : null; };
+export const eurOf = entry => { if (entry.proxy) return null; const p = priceOf(entry); return p && p.cur === CUR ? p.value : null; };
 
 // Home assignment: the newest section of a function that is not full; the copy that would overflow it starts the next one.
 function fills() {
@@ -250,7 +252,7 @@ export function inBinderOracles() {
 }
 function bulkReasons(entry, eur) {
   const rank = rankOf(entry.oracle_id);
-  return [rank ? `selten gespielt: Rang ${fmtNum(rank)}` : 'selten gespielt: kein EDHREC-Rang', `Wert ${fmtEur(eur)}`];
+  return [rank ? t('selten gespielt: Rang {n}', { n: fmtNum(rank) }) : t('selten gespielt: kein EDHREC-Rang'), t('Wert {price}', { price: fmtEur(eur) })];
 }
 /** Bulk suggestions: not in Bulk or the binder, EUR price known and below 0.20, EDHREC rank above 15,000 or none, no copy
  *  of the card in the binder, not kept; sorted by section, colour, name */
@@ -350,8 +352,8 @@ export function sections() {
     m.set(copy.h, s);
   }
   const out = [...m.values()].sort((a, b) => cmpPlace({ h: a.h }, { h: b.h }));
-  if (binder) out.push({ h: 'binder', name: 'Ordner', count: binder, away: 0 });
-  if (none) out.push({ h: null, name: 'Noch ohne Fach', count: none, away: 0 });
+  if (binder) out.push({ h: 'binder', name: t('Ordner'), count: binder, away: 0 });
+  if (none) out.push({ h: null, name: t('Noch ohne Fach'), count: none, away: 0 });
   return out;
 }
 /** what lies in one place ('binder', a section, null = without one), in the order of the section (byInner) */
@@ -383,12 +385,12 @@ export function sortingQueue({ openOnly = true, day = '' } = {}) {
   for (const i of items) {
     if (i.hint === 'binder') continue;
     const k = i.copy.b ? 'binder' : i.copy.h || '';
-    if (!groups.has(k)) groups.set(k, { key: k, name: i.copy.b ? 'Ordner' : sectionName(i.copy.h), kind: 'place', sample: i.copy, items: [] });
+    if (!groups.has(k)) groups.set(k, { key: k, name: i.copy.b ? t('Ordner') : sectionName(i.copy.h), kind: 'place', sample: i.copy, items: [] });
     groups.get(k).items.push(i);
   }
   const list = [...groups.values()].sort((a, b) => cmpPlace(a.sample, b.sample));
   for (const g of list) { g.items.sort(g.key === 'binder' ? byColourName : byInner); delete g.sample; }
-  if (toBinderPile.length) list.unshift({ key: 'to_binder', name: `In den Ordner (ab ${fmtEur(settings.binderMin)})`, kind: 'to_binder', items: toBinderPile });
+  if (toBinderPile.length) list.unshift({ key: 'to_binder', name: t('In den Ordner (ab {price})', { price: fmtEur(settings.binderMin) }), kind: 'to_binder', items: toBinderPile });
   return {
     open: [...days.values()].reduce((s, d) => s + d.open, 0),
     days: [...days.values()].sort((a, b) => b.day.localeCompare(a.day)),
@@ -423,7 +425,7 @@ export function planSystem(system) {
     state.fill.set(h, (state.fill.get(h) || 0) + 1);
     homes.set(it.copy.id, h);
     if (h === it.copy.h) same++;
-    else moves.push({ ...it, from: it.copy.b ? 'Ordner' : sectionName(it.copy.h), to: sectionName(h) });
+    else moves.push({ ...it, from: it.copy.b ? t('Ordner') : sectionName(it.copy.h), to: sectionName(h) });
   }
   moves.sort((a, b) => cmpPlace({ h: homes.get(a.copy.id) }, { h: homes.get(b.copy.id) }) || a.from.localeCompare(b.from) || byName(a, b));
   return { system, moves, homes, same, unknown };

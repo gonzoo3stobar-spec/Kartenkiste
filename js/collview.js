@@ -5,15 +5,16 @@
 
 import * as store from './store.js';
 import * as storage from './storage.js';
+import { t } from './i18n.js';
 
-const COLORS = [['W', 'Weiß'], ['U', 'Blau'], ['B', 'Schwarz'], ['R', 'Rot'], ['G', 'Grün'], ['M', 'Mehrfarbig'], ['C', 'Farblos']];
+const COLORS = [['W', t('Weiß')], ['U', t('Blau')], ['B', t('Schwarz')], ['R', t('Rot')], ['G', t('Grün')], ['M', t('Mehrfarbig')], ['C', t('Farblos')]];
 const IDENT = [['W', 'W'], ['U', 'U'], ['B', 'B'], ['R', 'R'], ['G', 'G']];
-const MANA_NAME = { W: 'Weiß', U: 'Blau', B: 'Schwarz', R: 'Rot', G: 'Grün' };
-const TYPES = [['C', 'Kreaturen'], ['I', 'Spontanzauber'], ['S', 'Hexereien'], ['A', 'Artefakte'], ['E', 'Verzauberungen'],
-  ['P', 'Planeswalker'], ['L', 'Länder'], ['O', 'Sonstige']];
-const EXTRAS = [['foil', 'Foil'], ['proxy', 'Proxy'], ['note', 'Mit Notiz'], ['gone', 'Bei Scryfall entfernt']];
-export const SORTS = [['recent', 'Zuletzt geändert'], ['name', 'Name'], ['color', 'Farbe'], ['price', 'Preis'], ['qty', 'Anzahl'],
-  ['set', 'Set und Nummer'], ['place', 'Fach']];
+const MANA_NAME = { W: t('Weiß'), U: t('Blau'), B: t('Schwarz'), R: t('Rot'), G: t('Grün') };
+const TYPES = [['C', t('Kreaturen')], ['I', t('Spontanzauber')], ['S', t('Hexereien')], ['A', t('Artefakte')], ['E', t('Verzauberungen')],
+  ['P', t('Planeswalker')], ['L', t('Länder')], ['O', t('Sonstige')]];
+const EXTRAS = [['foil', t('Foil')], ['proxy', t('Proxy')], ['note', t('Mit Notiz')], ['gone', t('Bei Scryfall entfernt')]];
+export const SORTS = [['recent', t('Zuletzt geändert')], ['name', t('Name')], ['color', t('Farbe')], ['price', t('Preis')], ['qty', t('Anzahl')],
+  ['set', t('Set und Nummer')], ['place', t('Fach')]];
 const GROUPS = ['color', 'ident', 'type', 'role', 'place', 'cond', 'extra'];
 const COLOUR_ORDER = 'WUBRGMC';
 
@@ -57,7 +58,7 @@ function placesOf(e) {
   }
   return out;
 }
-const placeLabel = k => k === 'binder' ? 'Ordner' : k === 'nohome' ? 'Ohne Fach' : k === 'open' ? 'Noch einsortieren' : (storage.ROLE_LABELS[k] || k);
+const placeLabel = k => k === 'binder' ? t('Ordner') : k === 'nohome' ? t('Ohne Fach') : k === 'open' ? t('Noch einsortieren') : (storage.ROLE_LABELS[k] || k);
 
 function matches(e, f) {
   const oid = e.oracle_id;
@@ -103,14 +104,16 @@ export function renderTools(el, shown, total, rerender) {
   const esc = ui.esc, n = activeCount();
   const chips = [];
   for (const g of GROUPS) for (const k of (g === 'ident' ? view.f.ident.slice(0, 1) : view.f[g])) chips.push([g, k, chipLabel(g, k)]);
-  if (view.f.set) chips.push(['set', view.f.set, 'Set ' + view.f.set.toUpperCase()]);
+  if (view.f.set) chips.push(['set', view.f.set, t('Set {code}', { code: view.f.set.toUpperCase() })]);
+  const removeLabel = l => t('Filter {name} entfernen', { name: esc(l) });
+  const shownText = t('{shown} von {total} verschiedenen Karten', { shown, total });
   el.innerHTML = `<div class="ctools">
-      <button data-act="filter" class="${n ? 'primary' : ''}">Filter${n ? ` <b class="badge">${n}</b>` : ''}</button>
-      <label class="csort"><span class="small">Sortieren:</span><select data-sort>${SORTS.map(([k, l]) => `<option value="${k}"${k === view.sort ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button data-act="filter" class="${n ? 'primary' : ''}">${t('Filter')}${n ? ` <b class="badge">${n}</b>` : ''}</button>
+      <label class="csort"><span class="small">${t('Sortieren:')}</span><select data-sort>${SORTS.map(([k, l]) => `<option value="${k}"${k === view.sort ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
-    ${n ? `<div class="cchips cactive">${chips.map(([g, k, l]) => `<button class="cchip on" data-g="${g}" data-k="${esc(k)}" aria-label="Filter ${esc(l)} entfernen">${esc(l)} ×</button>`).join('')}
-      <button class="cchip" data-act="reset">Alle aus</button></div>
-      <div class="small">${shown} von ${total} verschiedenen Karten</div>` : ''}`;
+    ${n ? `<div class="cchips cactive">${chips.map(([g, k, l]) => `<button class="cchip on" data-g="${g}" data-k="${esc(k)}" aria-label="${removeLabel(l)}">${esc(l)} ×</button>`).join('')}
+      <button class="cchip" data-act="reset">${t('Alle aus')}</button></div>
+      <div class="small">${shownText}</div>` : ''}`;
   el.querySelector('[data-act=filter]').onclick = () => openFilters(rerender);
   el.querySelector('[data-sort]').onchange = ev => { view.sort = ev.target.value; save(); rerender(); };
   el.querySelectorAll('.cactive [data-g]').forEach(b => { b.onclick = () => { toggle(b.dataset.g, b.dataset.k, false); rerender(); }; });
@@ -120,11 +123,11 @@ export function renderTools(el, shown, total, rerender) {
 
 function chipLabel(g, k) {
   if (g === 'color') return COLORS.find(c => c[0] === k)?.[1] || k;
-  if (g === 'ident') return 'passt zu ' + view.f.ident.join('');
+  if (g === 'ident') return t('passt zu {colors}', { colors: view.f.ident.join('') });
   if (g === 'type') return TYPES.find(c => c[0] === k)?.[1] || k;
   if (g === 'role') return storage.ROLE_LABELS[k] || k;
   if (g === 'place') return placeLabel(k);
-  if (g === 'cond') return 'Zustand ' + k;
+  if (g === 'cond') return t('Zustand {cond}', { cond: k });
   if (g === 'extra') return EXTRAS.find(c => c[0] === k)?.[1] || k;
   return k;
 }
@@ -155,18 +158,19 @@ function openFilters(rerender) {
   const condKeys = store.CONDS.filter(k => view.f.cond.includes(k) || items.some(e => e.copies.some(c => c.cond === k)));
   const group = (g, title, opts, hint = '') => `<h3>${title}</h3>${hint ? `<p class="small">${hint}</p>` : ''}
     <div class="cchips">${opts.map(([k, l]) => `<button class="cchip${g === 'ident' ? ' mana m' + k : ''}${view.f[g].includes(k) ? ' on' : ''}" data-g="${g}" data-k="${esc(k)}"${g === 'ident' ? ` aria-label="${MANA_NAME[k]}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
-  const b = ui.openSheet(`<h2>Filter</h2>
-    ${!storage.rolesReady() ? '<p class="small">Die Kartendaten laden noch. Farbe, Typ und Aufgabe gehen gleich.</p>' : ''}
-    ${group('color', 'Farbe', COLORS)}
-    ${group('ident', 'Passt in ein Deck mit den Farben', IDENT, 'Zeigt Karten, deren Farbidentität in diese Farben passt: W Weiß, U Blau, B Schwarz, R Rot, G Grün. Farblose Karten passen immer.')}
-    ${group('type', 'Kartentyp', TYPES)}
-    ${group('role', 'Aufgabe', storage.ROLE_KEYS.map(k => [k, storage.ROLE_LABELS[k]]))}
-    ${group('place', 'Ort', placeKeys.map(k => [k, placeLabel(k)]))}
-    <h3>Set</h3><select data-set><option value="">Alle Sets</option>${[...sets].sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) =>
+  const doneText = t('Fertig: <span data-count>{n}</span> Karten zeigen', { n: count() });
+  const b = ui.openSheet(`<h2>${t('Filter')}</h2>
+    ${!storage.rolesReady() ? `<p class="small">${t('Die Kartendaten laden noch. Farbe, Typ und Aufgabe gehen gleich.')}</p>` : ''}
+    ${group('color', t('Farbe'), COLORS)}
+    ${group('ident', t('Passt in ein Deck mit den Farben'), IDENT, t('Zeigt Karten, deren Farbidentität in diese Farben passt: W Weiß, U Blau, B Schwarz, R Rot, G Grün. Farblose Karten passen immer.'))}
+    ${group('type', t('Kartentyp'), TYPES)}
+    ${group('role', t('Aufgabe'), storage.ROLE_KEYS.map(k => [k, storage.ROLE_LABELS[k]]))}
+    ${group('place', t('Ort'), placeKeys.map(k => [k, placeLabel(k)]))}
+    <h3>${t('Set')}</h3><select data-set><option value="">${t('Alle Sets')}</option>${[...sets].sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) =>
       `<option value="${esc(k)}"${k === view.f.set ? ' selected' : ''}>${esc(k.toUpperCase())} (${n})</option>`).join('')}</select>
-    ${condKeys.length ? group('cond', 'Zustand', condKeys.map(k => [k, `${store.COND_LABELS[k]} (${k})`])) : ''}
-    ${group('extra', 'Besonderes', EXTRAS)}
-    <div class="buttons"><button class="primary" data-act="done">Fertig: <span data-count>${count()}</span> Karten zeigen</button><button data-act="reset">Alles zurücksetzen</button></div>`, () => rerender());
+    ${condKeys.length ? group('cond', t('Zustand'), condKeys.map(k => [k, `${store.COND_LABELS[k]} (${k})`])) : ''}
+    ${group('extra', t('Besonderes'), EXTRAS)}
+    <div class="buttons"><button class="primary" data-act="done">${doneText}</button><button data-act="reset">${t('Alles zurücksetzen')}</button></div>`, () => rerender());
   const refresh = () => { b.querySelector('[data-count]').textContent = count(); rerender(); };
   b.onclick = ev => {
     const chip = ev.target.closest('.cchip[data-g]');

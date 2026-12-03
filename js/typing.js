@@ -5,6 +5,7 @@
 //            add(card, { qty, foil, proxy, own, commander }) -> Promise }   card = app.js cardOf() (+ oracle_id)
 
 import * as store from './store.js';
+import { t, tn } from './i18n.js';
 
 let h = null;   // { ctx(), cardOf(i), openSheet, closeSheet, toast, esc, imgUrl, LANG_DE, priceOf, priceNow, fmtPrice }
 export function initTyping(helpers) { h = helpers; }
@@ -35,7 +36,7 @@ function resultRows(hits) {
   return hits.map(x => {
     const p = x.pick, own = ownedOf(p.oracle_id);
     return `<li data-oi="${x.oi}" data-lang="${esc(x.lang)}"><img loading="lazy" crossorigin="anonymous" src="${imgUrl(p.card_id, 'small')}" alt="">
-      <div><b>${esc(x.display)}</b><div class="small">${x.display !== p.name ? esc(p.name) + ' · ' : ''}${own ? `<span class="ok">${own}× in der Sammlung</span>` : 'noch nicht in der Sammlung'}</div></div></li>`;
+      <div><b>${esc(x.display)}</b><div class="small">${x.display !== p.name ? esc(p.name) + ' · ' : ''}${own ? `<span class="ok">${t('{n}× in der Sammlung', { n: own })}</span>` : t('noch nicht in der Sammlung')}</div></div></li>`;
   }).join('');
 }
 /** name search for other screens (life counter: commander picture) -> [{ display, pick: card }] */
@@ -58,9 +59,9 @@ function searchHits(q) {
 
 export function openTyping(target) {
   const { esc } = h;
-  const b = h.openSheet(`<h2>Eintippen</h2>
+  const b = h.openSheet(`<h2>${t('Eintippen')}</h2>
     <p class="small">${esc(target.label)}</p>
-    <div class="cchips"><button class="cchip on" data-mode="one">Eine Karte</button><button class="cchip" data-mode="list">Liste einfügen</button></div>
+    <div class="cchips"><button class="cchip on" data-mode="one">${t('Eine Karte')}</button><button class="cchip" data-mode="list">${t('Liste einfügen')}</button></div>
     <div data-pane></div>`);
   const pane = b.querySelector('[data-pane]');
   const setMode = m => { b.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === m)); (m === 'one' ? singlePane : listPane)(pane, target); };
@@ -70,7 +71,7 @@ export function openTyping(target) {
 
 function singlePane(pane, target) {
   const { esc } = h;
-  pane.innerHTML = `<input type="search" data-q placeholder="Kartenname (Deutsch oder Englisch)" autocomplete="off" enterkeyhint="search">
+  pane.innerHTML = `<input type="search" data-q placeholder="${t('Kartenname (Deutsch oder Englisch)')}" autocomplete="off" enterkeyhint="search">
     <ul class="plist" data-res></ul><div data-detail></div>`;
   const input = pane.querySelector('[data-q]'), res = pane.querySelector('[data-res]'), detail = pane.querySelector('[data-detail]');
   let timer = 0;
@@ -81,7 +82,7 @@ function singlePane(pane, target) {
       const q = input.value.trim();
       if (q.length < 2) { res.innerHTML = ''; return; }
       const hits = searchHits(q);
-      res.innerHTML = hits.length ? resultRows(hits) : '<li class="small">Nichts gefunden.</li>';
+      res.innerHTML = hits.length ? resultRows(hits) : `<li class="small">${t('Nichts gefunden.')}</li>`;
     }, 150);
   };
   setTimeout(() => input.focus(), 50);
@@ -108,15 +109,15 @@ function pickCard(el, oi, lang, target, back) {
       <div class="result-info"><h2 data-name></h2><div class="small" data-sub></div>
         <div class="small" data-own></div><div class="small" data-price></div></div></div>
     <div class="fields">
-      <label>Edition <select data-ed>${editions.map((c, k) => `<option value="${k}">${esc(c.set_code.toUpperCase())} #${esc(c.collector_number)}${yearOf(c) ? ' · ' + yearOf(c) : ''}</option>`).join('')}</select></label>
-      <label>Sprache <select data-lang></select></label>
+      <label>${t('Edition')} <select data-ed>${editions.map((c, k) => `<option value="${k}">${esc(c.set_code.toUpperCase())} #${esc(c.collector_number)}${yearOf(c) ? ' · ' + yearOf(c) : ''}</option>`).join('')}</select></label>
+      <label>${t('Sprache')} <select data-lang></select></label>
     </div>
-    <div class="row"><div class="stepper"><button data-act="minus" aria-label="weniger">−</button><b data-qty>1</b><button data-act="plus" aria-label="mehr">+</button></div>
+    <div class="row"><div class="stepper"><button data-act="minus" aria-label="${t('weniger')}">−</button><b data-qty>1</b><button data-act="plus" aria-label="${t('mehr')}">+</button></div>
       <label class="check"><input type="checkbox" data-foil> Foil</label>
       <label class="check"><input type="checkbox" data-proxy> Proxy</label>
-      ${target.deck ? '<label class="check"><input type="checkbox" data-own> Habe ich (auch in die Sammlung)</label>' : ''}</div>
-    <div class="buttons stack"><button class="primary" data-act="add">${esc(target.addLabel || 'Hinzufügen')}</button>
-      ${target.commanderBtn ? '<button data-act="cmd">Als Commander</button>' : ''}<button class="ghost" data-act="back">Andere Karte</button></div>`;
+      ${target.deck ? `<label class="check"><input type="checkbox" data-own> ${t('Habe ich (auch in die Sammlung)')}</label>` : ''}</div>
+    <div class="buttons stack"><button class="primary" data-act="add">${esc(target.addLabel || t('Hinzufügen'))}</button>
+      ${target.commanderBtn ? `<button data-act="cmd">${t('Als Commander')}</button>` : ''}<button class="ghost" data-act="back">${t('Andere Karte')}</button></div>`;
   const $ = s => el.querySelector(s);
   const show = () => {
     const name = cur.printed_name || cur.name;
@@ -124,13 +125,13 @@ function pickCard(el, oi, lang, target, back) {
     $('[data-name]').textContent = name;
     $('[data-sub]').textContent = (cur.printed_name && cur.printed_name !== cur.name ? cur.name + ' · ' : '') + `${cur.set_code.toUpperCase()} #${cur.collector_number} · ${LANG_DE[cur.lang] || cur.lang}`;
     const own = ownedOf(cur.oracle_id);
-    $('[data-own]').textContent = own ? `Schon ${own}× in der Sammlung` : 'Noch nicht in der Sammlung';
+    $('[data-own]').textContent = own ? t('Schon {n}× in der Sammlung', { n: own }) : t('Noch nicht in der Sammlung');
     const ls = langsOf(cur);
     $('[data-lang]').innerHTML = ls.map(c => `<option value="${esc(c.lang)}" ${c.lang === cur.lang ? 'selected' : ''}>${esc(LANG_DE[c.lang] || c.lang)}</option>`).join('');
     $('[data-ed]').value = String(editions.findIndex(c => c.set_code === cur.set_code && c.collector_number === cur.collector_number));
     const priceEl = $('[data-price]');
     priceEl.textContent = '';
-    if (navigator.onLine) h.priceNow(cur).then(p => { if (priceEl.isConnected && cur) { const q = h.priceOf({ card_id: cur.card_id, foil: $('[data-foil]').checked ? 1 : 0 }); if (q) priceEl.textContent = 'Preis: ' + h.fmtPrice(q); } });
+    if (navigator.onLine) h.priceNow(cur).then(p => { if (priceEl.isConnected && cur) { const q = h.priceOf({ card_id: cur.card_id, foil: $('[data-foil]').checked ? 1 : 0 }); if (q) priceEl.textContent = t('Preis: {p}', { p: h.fmtPrice(q) }); } });
   };
   $('[data-ed]').onchange = e => {
     const ed = editions[Number(e.target.value)], ls = langsOf(ed);
@@ -189,9 +190,9 @@ export function matchLine(line) {
 
 function listPane(pane, target) {
   const { esc, imgUrl } = h;
-  pane.innerHTML = `<p class="small">Eine Karte pro Zeile, zum Beispiel „1 Sol Ring“ oder „2 Blitzschlag“. Die Zeilen „Commander“ und „Sideboard“ werden erkannt.</p>
+  pane.innerHTML = `<p class="small">${t('Eine Karte pro Zeile, zum Beispiel „1 Sol Ring“ oder „2 Blitzschlag“. Die Zeilen „Commander“ und „Sideboard“ werden erkannt.')}</p>
     <textarea data-text rows="7" placeholder="1 Sol Ring&#10;1 Command Tower&#10;3 Swords to Plowshares" spellcheck="false"></textarea>
-    <div class="buttons"><button data-act="check" class="primary">Prüfen</button></div>
+    <div class="buttons"><button data-act="check" class="primary">${t('Prüfen')}</button></div>
     <div data-preview></div>`;
   const prev = pane.querySelector('[data-preview]');
   let rows = [];
@@ -202,16 +203,16 @@ function listPane(pane, target) {
       return `<li data-i="${i}" class="${bad ? 'bad' : r.status === 'fuzzy' ? 'fuzzy' : ''}">
         ${r.pick ? `<img loading="lazy" crossorigin="anonymous" src="${imgUrl(r.pick.card_id, 'small')}" alt="">` : '<span class="noimg"></span>'}
         <div><b>${r.qty}× ${esc(r.pick ? (r.pick.printed_name || r.pick.name) : r.name)}</b>
-          <div class="small">${r.zone === 'skip' ? 'Sideboard: wird übersprungen' : r.zone === 'commander' ? 'Commander' : ''}${r.status === 'fuzzy' ? ` · meintest du …? (du hast „${esc(r.name)}“ geschrieben)` : bad ? `Nicht gefunden: „${esc(r.name)}“` : r.pick ? esc(r.pick.set_code.toUpperCase() + ' #' + r.pick.collector_number) : ''}</div>
-          ${r.status === 'fuzzy' ? `<select data-opt>${r.options.map(o => `<option value="${o.oi}" ${o.oi === r.oi ? 'selected' : ''}>${esc(o.display)}</option>`).join('')}<option value="-">Zeile überspringen</option></select>` : ''}</div>
-        <label class="check"><input type="checkbox" data-use ${r.use && r.pick ? 'checked' : ''} ${r.pick ? '' : 'disabled'} aria-label="Übernehmen"></label></li>`;
+          <div class="small">${r.zone === 'skip' ? t('Sideboard: wird übersprungen') : r.zone === 'commander' ? t('Commander') : ''}${r.status === 'fuzzy' ? ` · ${t('meintest du …? (du hast „{name}“ geschrieben)', { name: esc(r.name) })}` : bad ? t('Nicht gefunden: „{name}“', { name: esc(r.name) }) : r.pick ? esc(r.pick.set_code.toUpperCase() + ' #' + r.pick.collector_number) : ''}</div>
+          ${r.status === 'fuzzy' ? `<select data-opt>${r.options.map(o => `<option value="${o.oi}" ${o.oi === r.oi ? 'selected' : ''}>${esc(o.display)}</option>`).join('')}<option value="-">${t('Zeile überspringen')}</option></select>` : ''}</div>
+        <label class="check"><input type="checkbox" data-use ${r.use && r.pick ? 'checked' : ''} ${r.pick ? '' : 'disabled'} aria-label="${t('Übernehmen')}"></label></li>`;
     }).join('')}</ul>
-      ${target.deck ? '<label class="check"><input type="checkbox" data-own> Habe ich (auch in die Sammlung)</label>' : ''}
-      <div class="buttons"><button class="primary" data-act="addall" ${total() ? '' : 'disabled'}>${total()} ${total() === 1 ? 'Karte' : 'Karten'} hinzufügen</button></div>` : '';
+      ${target.deck ? `<label class="check"><input type="checkbox" data-own> ${t('Habe ich (auch in die Sammlung)')}</label>` : ''}
+      <div class="buttons"><button class="primary" data-act="addall" ${total() ? '' : 'disabled'}>${tn(total(), '{n} Karte hinzufügen', '{n} Karten hinzufügen')}</button></div>` : '';
   };
   pane.querySelector('[data-act=check]').onclick = () => {
     rows = parseList(pane.querySelector('[data-text]').value).map(l => { const m = matchLine(l); return { ...l, ...m, use: m.status !== 'none' && l.zone !== 'skip' }; });
-    if (!rows.length) { prev.innerHTML = '<p class="small">Keine Zeilen gefunden.</p>'; return; }
+    if (!rows.length) { prev.innerHTML = `<p class="small">${t('Keine Zeilen gefunden.')}</p>`; return; }
     draw();
   };
   prev.onchange = e => {
@@ -236,7 +237,7 @@ function listPane(pane, target) {
       await target.add(r.pick, { qty: r.qty, foil: 0, proxy: 0, own, commander: r.zone === 'commander', quiet: true });
       n += r.qty;
     }
-    h.toast(`${n} ${n === 1 ? 'Karte' : 'Karten'} hinzugefügt.`);
+    h.toast(tn(n, '{n} Karte hinzugefügt.', '{n} Karten hinzugefügt.'));
     h.closeSheet();
   };
 }

@@ -13,6 +13,7 @@
 // without a place.
 
 import { items, decks, games, keyOf, newCopy, CONDS, cleanNote } from './store.js';
+import { t } from './i18n.js';
 import { getSettings, getVerdicts, getOverrides, ROLE_KEYS, ALL_KEYS } from './storage.js';
 
 export const FORMAT = 'kartenkiste-backup';
@@ -46,7 +47,7 @@ export function backupData() {
  * Save the backup. Must be called directly from a tap handler (no await before it).
  * -> Promise<'shared' | 'downloaded' | 'cancelled'>
  */
-export function saveBackup() { return shareFile(backupFile(), 'Kartenkiste-Sicherung'); }
+export function saveBackup() { return shareFile(backupFile(), t('Kartenkiste-Sicherung')); }
 /** hands a file to the share sheet, or downloads it where the browser cannot share files (same rule: straight from the tap) */
 export function shareFile(file, title) {
   let canShare = false;
@@ -72,13 +73,18 @@ export function download(file) {
 
 const HOME = new RegExp(`^(${ALL_KEYS.join('|')}):[1-9][0-9]{0,3}$`);
 const isoOr = (v, d) => (typeof v === 'string' && !isNaN(Date.parse(v)) ? v : d);
+// ids of copies, decks and games: letters, digits, - and _ only (app ids are base36, MTG-Bibliothek exports use 'bib-d1').
+// Security scan 2026-12-07: an id from a shared file reached an HTML attribute unescaped; nothing else may get through here.
+const SAFE_ID = /^[0-9A-Za-z_-]{1,40}$/;
+const idOk = v => typeof v === 'string' && SAFE_ID.test(v);
+const MAX_DECKS = 2000, MAX_DECK_CARDS = 500;
 /** the copies of a backup card, checked; missing ones (version 1, damaged file) lie on the pile without a place */
 function readCopies(raw, qty, added) {
   const out = [];
   for (const c of Array.isArray(raw) ? raw : []) {
     if (!c || typeof c !== 'object' || out.length >= qty) continue;
     const base = newCopy(isoOr(c.at, added));
-    out.push({ id: typeof c.id === 'string' && c.id.length <= 40 ? c.id : base.id, h: typeof c.h === 'string' && HOME.test(c.h) ? c.h : null,
+    out.push({ id: idOk(c.id) ? c.id : base.id, h: typeof c.h === 'string' && HOME.test(c.h) ? c.h : null,
       b: c.b ? 1 : 0, at: base.at, s: c.s ? isoOr(c.s, null) : null, ...(CONDS.includes(c.cond) ? { cond: c.cond } : {}), ...(cleanNote(c.note) ? { note: cleanNote(c.note) } : {}) });
   }
   while (out.length < qty) out.push(newCopy(added));
@@ -91,8 +97,10 @@ const cardRef = c => (c && typeof c === 'object' && typeof c.oracle_id === 'stri
 /** decks of a version 3 backup, checked; a damaged card is dropped */
 function readDecks(raw, now) {
   const out = [];
+  if (Array.isArray(raw) && raw.length > MAX_DECKS) throw new Error(t('Die Sicherung enthält zu viele Decks (höchstens 2.000).'));
   for (const d of Array.isArray(raw) ? raw : []) {
-    if (!d || typeof d.id !== 'string' || d.id.length > 40) continue;
+    if (!d || !idOk(d.id)) continue;
+    if (Array.isArray(d.cards) && d.cards.length > MAX_DECK_CARDS) throw new Error(t('Ein Deck in der Sicherung enthält zu viele Karten (höchstens 500 verschiedene).'));
     const cards = new Map();
     for (const c of Array.isArray(d.cards) ? d.cards : []) {
       const r = cardRef(c), qty = Math.floor(Number(c?.qty));
@@ -108,14 +116,14 @@ const MAX_GAMES = 20000;
 function readGames(raw, now) {
   if (raw === undefined) return null;
   if (!Array.isArray(raw)) return [];
-  if (raw.length > MAX_GAMES) throw new Error('Die Sicherung enthält zu viele Spiele (höchstens 20.000).');
+  if (raw.length > MAX_GAMES) throw new Error(t('Die Sicherung enthält zu viele Spiele (höchstens 20.000).'));
   const out = new Map();
   for (const g of raw) {
-    if (!g || typeof g.id !== 'string' || !g.id || g.id.length > 40) continue;
+    if (!g || !idOk(g.id)) continue;
     if (g.result !== 'win' && g.result !== 'loss') continue;
     const players = Math.floor(Number(g.players)), minutes = Math.round(Number(g.minutes)), life = Math.round(Number(g.life));
     if (!(players >= 2 && players <= 6)) continue;
-    out.set(g.id, { id: g.id, at: isoOr(g.at, now), deckId: typeof g.deckId === 'string' && g.deckId.length <= 40 ? g.deckId : null,
+    out.set(g.id, { id: g.id, at: isoOr(g.at, now), deckId: idOk(g.deckId) ? g.deckId : null,
       deckName: String(g.deckName || 'Deck').slice(0, 60), result: g.result, players,
       minutes: Number.isFinite(minutes) ? Math.min(10080, Math.max(0, minutes)) : 0, life: Number.isFinite(life) ? Math.min(9999, Math.max(-999, life)) : 0 });
   }
@@ -131,20 +139,20 @@ const objOf = (v, ok) => {
 /** reads and checks a backup file -> { entries: [store entries], exported, copies, skipped, meta, decks }; decks is null for files before version 3, games is null for files before version 4, meta is null for version 1
  *  files, else {storage, verdicts, roleOverrides}; throws an Error with a German message */
 export async function readBackup(file) {
-  if (file.size > 50 * 1024 * 1024) throw new Error('Die Sicherungsdatei ist zu groß (höchstens 50 MB).');
+  if (file.size > 50 * 1024 * 1024) throw new Error(t('Die Sicherungsdatei ist zu groß (höchstens 50 MB).'));
   let data;
-  try { data = JSON.parse(await file.text()); } catch { throw new Error('Die Datei ist keine Kartenkiste-Sicherung (kein JSON).'); }
-  if (!data || data.format !== FORMAT || !Array.isArray(data.cards)) throw new Error('Die Datei ist keine Kartenkiste-Sicherung.');
-  if (data.version > 5) throw new Error('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
+  try { data = JSON.parse(await file.text()); } catch { throw new Error(t('Die Datei ist keine Kartenkiste-Sicherung (kein JSON).')); }
+  if (!data || data.format !== FORMAT || !Array.isArray(data.cards)) throw new Error(t('Die Datei ist keine Kartenkiste-Sicherung.'));
+  if (data.version > 5) throw new Error(t('Die Sicherung stammt aus einer neueren Version der App. Bitte die App aktualisieren.'));
   // Validate before creating per-copy objects: Infinity or huge quantities can freeze the UI.
   const MAX_COPIES = 100000;
   let total = 0;
   for (const c of data.cards) {
     if (!c || typeof c.card_id !== 'string' || !UUID.test(c.card_id)) continue;
     const qty = Number(c.qty);
-    if (!Number.isSafeInteger(qty) || qty < 0) throw new Error('Die Sicherung enthält eine ungültige Kartenanzahl.');
+    if (!Number.isSafeInteger(qty) || qty < 0) throw new Error(t('Die Sicherung enthält eine ungültige Kartenanzahl.'));
     total += qty;
-    if (total > MAX_COPIES) throw new Error('Die Sicherung enthält zu viele Karten (höchstens 100.000 Exemplare).');
+    if (total > MAX_COPIES) throw new Error(t('Die Sicherung enthält zu viele Karten (höchstens 100.000 Exemplare).'));
   }
   const now = new Date().toISOString();
   const merged = new Map();

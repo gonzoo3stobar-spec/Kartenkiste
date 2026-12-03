@@ -9,6 +9,7 @@
 // the local snapshot at that moment), last (ISO time of the last successful sync) }.
 import * as store from './store.js';
 import { backupData, readBackup } from './backup.js';
+import { t } from './i18n.js';
 
 const META = 'sync';
 const TIMEOUT_MS = 30000;
@@ -33,21 +34,21 @@ async function request(path, { method = 'GET', body = null, auth = true, url = n
     if (body != null) headers['Content-Type'] = 'application/json';
     const r = await fetch(url || api(path), { method, headers, body: body == null ? null : JSON.stringify(body), signal: ctl.signal, cache: 'no-store' });
     const len = Number(r.headers.get('content-length') || 0);
-    if (len > MAX_DOWNLOAD) throw new Error('Die Antwort des Servers ist zu groß.');
+    if (len > MAX_DOWNLOAD) throw new Error(t('Die Antwort des Servers ist zu groß.'));
     const text = await r.text();
-    if (text.length > MAX_DOWNLOAD) throw new Error('Die Antwort des Servers ist zu groß.');
+    if (text.length > MAX_DOWNLOAD) throw new Error(t('Die Antwort des Servers ist zu groß.'));
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
     if (!r.ok) {
-      const err = new Error(json?.error || `Der Server antwortet mit Fehler ${r.status}.`);
+      const err = new Error(json?.error || t('Der Server antwortet mit Fehler {status}.', { status: r.status }));
       err.status = r.status;
       err.body = json;
       throw err;
     }
     return json;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Der Server antwortet nicht.');
-    if (e instanceof TypeError) throw new Error('Der Server ist nicht erreichbar. Bist du im selben Netz bzw. ist Tailscale an?');
+    if (e.name === 'AbortError') throw new Error(t('Der Server antwortet nicht.'));
+    if (e instanceof TypeError) throw new Error(t('Der Server ist nicht erreichbar. Bist du im selben Netz bzw. ist Tailscale an?'));
     throw e;
   } finally { clearTimeout(t); }
 }
@@ -91,7 +92,9 @@ async function download(quiet) {
   const extra = await ui.apply(parsed);
   const local = await snapshot();   // after migrations the local text may differ a little: that is the agreed state now
   await save({ version: r.version, hash: local.hash, last: new Date().toISOString() });
-  if (!quiet) ui.toast(`Stand vom Server geladen: ${parsed.copies} Karten${parsed.decks?.length ? `, ${parsed.decks.length} Decks` : ''}.${extra ? ' ' + ui.esc(extra) : ''}`, { ms: 5000 });
+  const msg = parsed.decks?.length ? t('Stand vom Server geladen: {n} Karten, {d} Decks.', { n: parsed.copies, d: parsed.decks.length })
+    : t('Stand vom Server geladen: {n} Karten.', { n: parsed.copies });
+  if (!quiet) ui.toast(msg + (extra ? ' ' + ui.esc(extra) : ''), { ms: 5000 });
   return true;
 }
 
@@ -99,7 +102,7 @@ async function resolve(info, local, manual) {
   if (held && !manual) return;
   const choice = await ui.ask({ server: info, local });
   if (choice === 'server') await download(false);
-  else if (choice === 'local') { await upload(local, info.version); ui.toast('Dein Handy-Stand liegt jetzt auf dem Server.'); }
+  else if (choice === 'local') { await upload(local, info.version); ui.toast(t('Dein Handy-Stand liegt jetzt auf dem Server.')); }
   else held = true;   // "Später": no more questions until the next start or a tap on "Jetzt abgleichen"
 }
 
@@ -120,7 +123,7 @@ async function run(manual) {
     if (!changed) return void await save({ last: new Date().toISOString() });
     if (info.copies >= SHRINK_MIN && local.copies < info.copies * SHRINK && !manual) {
       if (held) return;
-      if (!confirm(`Auf dem Handy sind nur noch ${local.copies} Karten, auf dem Server ${info.copies}. Soll der Server trotzdem den Handy-Stand bekommen?`)) { held = true; return; }
+      if (!confirm(t('Auf dem Handy sind nur noch {local} Karten, auf dem Server {server}. Soll der Server trotzdem den Handy-Stand bekommen?', { local: local.copies, server: info.copies }))) { held = true; return; }
     }
     try { await upload(local, cfg.version); } catch (e) {
       if (e.status !== 409) throw e;
@@ -145,7 +148,7 @@ export async function syncNow({ manual = false } = {}) {
     lastError = '';
   } catch (e) {
     lastError = e.message || String(e);
-    if (e.status === 401) { await save({ token: null }); lastError = 'Die Verbindung gilt nicht mehr. Bitte neu verbinden.'; }
+    if (e.status === 401) { await save({ token: null }); lastError = t('Die Verbindung gilt nicht mehr. Bitte neu verbinden.'); }
     if (manual) ui.toast(ui.esc(lastError), { ms: 6000 });
   } finally {
     busy = false; status();
@@ -162,11 +165,11 @@ function schedule() {
 /** normalizes the address the user typed -> origin or throws */
 function cleanUrl(text) {
   let s = String(text || '').trim().replace(/\/+$/, '');
-  if (!s) throw new Error('Trag die Adresse deines Servers ein.');
+  if (!s) throw new Error(t('Trag die Adresse deines Servers ein.'));
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
   const u = new URL(s);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-  if (u.protocol !== 'https:' && !local) throw new Error('Die Adresse muss mit https:// beginnen, sonst blockiert das Handy die Verbindung.');
+  if (u.protocol !== 'https:' && !local) throw new Error(t('Die Adresse muss mit https:// beginnen, sonst blockiert das Handy die Verbindung.'));
   return u.origin;
 }
 
