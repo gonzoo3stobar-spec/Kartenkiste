@@ -5,6 +5,10 @@
 // Stored in meta 'prices': { at (ISO), cards: { card_id: { eur, eur_foil, usd, usd_foil } } }  -- not part of the backup file.
 
 import { getMeta, setMeta } from './store.js';
+import { t, isEn, LOCALE } from './i18n.js';
+
+/** main currency: Euro (Cardmarket) in German, US dollar (TCGplayer) in English; the other one is the fallback */
+export const CUR = isEn ? '$' : '€';
 
 const API = 'https://api.scryfall.com/cards/collection';
 const BATCH = 75, GAP_MS = 100;
@@ -17,24 +21,27 @@ export async function loadPrices() { if (!cache) cache = (await getMeta('prices'
 export const pricesAt = () => cache?.at || null;
 export const stale = () => !cache?.at || Date.now() - Date.parse(cache.at) > 24 * 3600 * 1000;
 
-/** price of one collection entry (per copy) -> { value, cur } | null; EUR first, USD when there is no EUR price */
+/** price of one collection entry (per copy) -> { value, cur } | null; main currency first (CUR), the other when it has none */
 export function priceOf(entry) {
   const p = cache?.cards?.[entry.card_id];
   if (!p) return null;
   const eur = entry.foil ? (p.eur_foil ?? p.eur) : (p.eur ?? p.eur_foil);
-  if (eur != null) return { value: eur, cur: '€' };
   const usd = entry.foil ? (p.usd_foil ?? p.usd) : (p.usd ?? p.usd_foil);
-  return usd != null ? { value: usd, cur: '$' } : null;
+  const main = isEn ? [usd, '$'] : [eur, '€'], other = isEn ? [eur, '€'] : [usd, '$'];
+  if (main[0] != null) return { value: main[0], cur: main[1] };
+  return other[0] != null ? { value: other[0], cur: other[1] } : null;
 }
-export const fmtPrice = p => p ? p.value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + p.cur : '–';
+export const fmtPrice = p => !p ? '–' : isEn
+  ? (p.cur === '$' ? '$' : '€') + p.value.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : p.value.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + p.cur;
 
-/** total of the collection in EUR (entries without a EUR price are counted in `missing`; proxies count nothing, `proxies`) */
+/** total of the collection in the main currency CUR (entries without such a price are counted in `missing`; proxies count nothing, `proxies`) */
 export function totalOf(entries) {
   let eur = 0, missing = 0, proxies = 0;
   for (const e of entries) {
     if (e.proxy) { proxies += e.qty; continue; }
     const p = priceOf(e);
-    if (p && p.cur === '€') eur += p.value * e.qty; else missing += e.qty;
+    if (p && p.cur === CUR) eur += p.value * e.qty; else missing += e.qty;   // field name eur kept: callers read .eur
   }
   return { eur, missing, proxies };
 }
@@ -45,13 +52,13 @@ async function post(identifiers) {
     try {
       const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ identifiers }), signal: ctl.signal });
       if (res.status === 429) {
-        if (attempt === 2) throw new Error('Die Preisabfrage ist gerade ausgelastet. Bitte später erneut versuchen.');
+        if (attempt === 2) throw new Error(t('Die Preisabfrage ist gerade ausgelastet. Bitte später erneut versuchen.'));
       } else {
-        if (!res.ok) throw new Error('Scryfall antwortet mit ' + res.status);
+        if (!res.ok) throw new Error(t('Scryfall antwortet mit {status}', { status: res.status }));
         return await res.json();
       }
     } catch (e) {
-      if (e?.name === 'AbortError') throw new Error('Die Preisabfrage dauert zu lange. Bitte später erneut versuchen.');
+      if (e?.name === 'AbortError') throw new Error(t('Die Preisabfrage dauert zu lange. Bitte später erneut versuchen.'));
       throw e;
     } finally { clearTimeout(timer); }
     await sleep(1000 * (attempt + 1));

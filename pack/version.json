@@ -1,8 +1,8 @@
 {
- "version": "43de90527d1d",
- "pack_date": "2026-12-03",
- "size": 61227314,
- "gz": 31474166,
+ "version": "b8071f6739d2",
+ "pack_date": "2026-12-14",
+ "size": 61710543,
+ "gz": 31606651,
  "files": [
   {
    "path": "vendor/opencv.js",
@@ -48,27 +48,27 @@
   },
   {
    "path": "pack/names.json",
-   "size": 4694102,
-   "gz": 2066739,
-   "hash": "a5f0ad957344143e"
+   "size": 4694108,
+   "gz": 2066742,
+   "hash": "cc9034f362b31f65"
   },
   {
    "path": "pack/prints.json",
-   "size": 14058325,
-   "gz": 5949833,
-   "hash": "18e7afb4a0c9a123"
+   "size": 14058924,
+   "gz": 5950103,
+   "hash": "4ffd10a098862adf"
   },
   {
    "path": "pack/art.bin",
-   "size": 797920,
-   "gz": 790150,
-   "hash": "414db74e29dcd6b6"
+   "size": 798032,
+   "gz": 790263,
+   "hash": "e9825e41bc779e64"
   },
   {
    "path": "pack/art.json",
-   "size": 316147,
-   "gz": 146216,
-   "hash": "2eb80d2570f0261e"
+   "size": 316194,
+   "gz": 146210,
+   "hash": "760584bcef064ba9"
   },
   {
    "path": "pack/sets.json",
@@ -78,9 +78,15 @@
   },
   {
    "path": "pack/roles.json",
-   "size": 1858911,
-   "gz": 867918,
-   "hash": "5a522efb01015286"
+   "size": 2128702,
+   "gz": 898917,
+   "hash": "cac00d0ee79df3d6"
+  },
+  {
+   "path": "pack/migrations.json",
+   "size": 212674,
+   "gz": 101106,
+   "hash": "7c5f95bee4d2e90e"
   }
  ]
 }

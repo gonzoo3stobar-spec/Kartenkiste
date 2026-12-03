@@ -12,6 +12,8 @@
 // Applying it twice changes nothing: a merged id is not in the entries any more, a gone entry is not marked again.
 // So it simply runs on every start (and after loading a backup); saving only happens when something changed.
 
+import { tn } from './i18n.js';
+
 const keyOf = (cardId, foil) => `${cardId}|${foil ? 1 : 0}`;
 
 /** the printing the card data has for a card id -> {name, printed_name, set_code, collector_number, lang, oracle_id} | null */
@@ -158,8 +160,8 @@ export async function applyMigrations(store, mig, db = null) {
 export function migrationText({ merged, gone, deckCards }) {
   const parts = [];
   const n = merged + deckCards;
-  if (n) parts.push(n === 1 ? 'Eine Karte wurde an die neue Kartenliste angepasst.' : `${n} Karten wurden an die neue Kartenliste angepasst.`);
-  if (gone) parts.push(gone === 1 ? 'Eine Karte gibt es bei Scryfall nicht mehr. Sie bleibt mit einem Hinweis in deiner Sammlung.'
-    : `${gone} Karten gibt es bei Scryfall nicht mehr. Sie bleiben mit einem Hinweis in deiner Sammlung.`);
+  if (n) parts.push(tn(n, 'Eine Karte wurde an die neue Kartenliste angepasst.', '{n} Karten wurden an die neue Kartenliste angepasst.'));
+  if (gone) parts.push(tn(gone, 'Eine Karte gibt es bei Scryfall nicht mehr. Sie bleibt mit einem Hinweis in deiner Sammlung.',
+    '{n} Karten gibt es bei Scryfall nicht mehr. Sie bleiben mit einem Hinweis in deiner Sammlung.'));
   return parts.join(' ');
 }

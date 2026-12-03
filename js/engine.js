@@ -13,6 +13,7 @@ import { initOcr } from './ocr.js';
 import { ArtIndex } from './arthash.js';
 import { NameIndex, CardDb } from './match.js';
 import { recognizeWarped } from './pipeline.js';
+import { t } from './i18n.js';
 
 const DATA = 'kk-data', NEXT = 'kk-data-next';
 const MANIFEST = 'pack/version.json';
@@ -23,7 +24,7 @@ const hasCaches = () => typeof caches !== 'undefined';
 
 const withTimeout = async (p, ms, what) => {
   let timer;
-  try { return await Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(what + ': Zeitüberschreitung')), ms); })]); }
+  try { return await Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(what + ': ' + t('Zeitüberschreitung'))), ms); })]); }
   finally { clearTimeout(timer); }
 };
 
@@ -142,7 +143,7 @@ export async function ensureData(onProgress = () => {}, log = () => {}) {
   log('data: state', { installed: installed?.version || null, remote: remote?.version || null, incomplete: incomplete ? incomplete.length : null });
   if (!installed || incomplete.length) {
     const target = remote || installed;
-    if (!remote) { const e = new Error('Keine Verbindung'); e.code = 'offline'; throw e; }
+    if (!remote) { const e = new Error(t('Keine Verbindung')); e.code = 'offline'; throw e; }
     const todo = await missingFiles(DATA, target);
     const total = todo.reduce((s, f) => s + f.size, 0);
     let done = 0;
@@ -181,17 +182,17 @@ export async function installedManifest() { return hasCaches() ? readJson(DATA, 
 // ---- engine ---------------------------------------------------------------------------------------------------------
 
 function loadScript(src) {
-  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Laden fehlgeschlagen: ' + src)); document.head.appendChild(s); });
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(t('Laden fehlgeschlagen: {src}', { src }))); document.head.appendChild(s); });
 }
 
 export async function loadCv() {
-  await withTimeout(loadScript(abs('vendor/opencv.js')), 30000, 'Bildverarbeitung laden');
+  await withTimeout(loadScript(abs('vendor/opencv.js')), 30000, t('Bildverarbeitung laden'));
   let c = window.cv;
   if (c instanceof Promise) c = await c;
   // poll instead of onRuntimeInitialized: the callback may already have fired
   const t0 = performance.now();
   while (!window.cv?.Mat) {
-    if (performance.now() - t0 > 30000) throw new Error('OpenCV startet nicht');
+    if (performance.now() - t0 > 30000) throw new Error(t('OpenCV startet nicht'));
     await new Promise(r => setTimeout(r, 50));
   }
   // opencv.js (Emscripten MODULARIZE) carries a `then` method: returned from an async
@@ -205,19 +206,19 @@ export async function loadCv() {
  * onStatus(text, timings) is called per step. opts: { ep, threads, noCache } (noCache: fetch the pack past the HTTP cache).
  */
 export async function loadEngine(onStatus = () => {}, { ep = 'wasm', threads = 1 } = {}) {
-  const t = {};
+  const tm = {};
   const step = async (key, text, p) => {
-    onStatus(text + ' …', t);
+    onStatus(text + ' …', tm);
     const t0 = performance.now();
     const v = await p;
-    t[key] = Math.round(performance.now() - t0);
+    tm[key] = Math.round(performance.now() - t0);
     return v;
   };
   const t0 = performance.now();
   // opencv.js and onnxruntime-web both bring an Emscripten runtime; loaded at the same time the page hung (05.11.)
-  const cv = await step('opencv', 'Bildverarbeitung laden', loadCv());
-  const ocrInfo = await step('models', 'Texterkennung laden', Promise.race([initOcr({ ep, threads }),
-    new Promise((_, rej) => setTimeout(() => rej(new Error('Texterkennung startet nicht (120 s)')), 120000))]));
+  const cv = await step('opencv', t('Bildverarbeitung laden'), loadCv());
+  const ocrInfo = await step('models', t('Texterkennung laden'), Promise.race([initOcr({ ep, threads }),
+    new Promise((_, rej) => setTimeout(() => rej(new Error(t('Texterkennung startet nicht (120 s)'))), 120000))]));
   const get = async (p, kind) => {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
     try {
@@ -226,7 +227,7 @@ export async function loadEngine(onStatus = () => {}, { ep = 'wasm', threads = 1
       return await r[kind]();
     } finally { clearTimeout(timer); }
   };
-  const [namesJson, printsJson, artBuf, artCards, sets] = await step('pack', 'Kartendaten laden', Promise.all([
+  const [namesJson, printsJson, artBuf, artCards, sets] = await step('pack', t('Kartendaten laden'), Promise.all([
     get('pack/names.json', 'json'), get('pack/prints.json', 'json'), get('pack/art.bin', 'arrayBuffer'),
     get('pack/art.json', 'json'), get('pack/sets.json', 'json'),
   ]));
@@ -234,14 +235,14 @@ export async function loadEngine(onStatus = () => {}, { ep = 'wasm', threads = 1
   db.useArt(artCards);
   const ctx = { cv, names: new NameIndex(namesJson, sets), db, art: new ArtIndex(artBuf, artCards), ocrInfo };
   db.setOracles(ctx.names.oraclesHex);
-  t.total = Math.round(performance.now() - t0);
+  tm.total = Math.round(performance.now() - t0);
   // warm-up run on a blank card so the first real scan is not the cold one
-  onStatus('Aufwärmen …', t);
+  onStatus(t('Aufwärmen …'), tm);
   const blank = new cv.Mat(1400, 1000, cv.CV_8UC4, new cv.Scalar(200, 200, 200, 255));
   const tw = performance.now();
   try { await recognizeWarped(ctx, blank); } finally { blank.delete(); }
-  t.warmup = Math.round(performance.now() - tw);
-  ctx.timings = t;
+  tm.warmup = Math.round(performance.now() - tw);
+  ctx.timings = tm;
   return ctx;
 }
 

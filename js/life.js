@@ -10,6 +10,7 @@
 // damage matters, they have no panel.
 
 import * as store from './store.js';
+import { t, tn } from './i18n.js';
 
 // new games: 2 to 4 players (Gonzo 03.12.: Commander is played by four); games with up to 6 saved before still load
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 6, PICK_PLAYERS = 4, DEFAULT_PLAYERS = 4, DEFAULT_LIFE = 40, DEFAULT_OPPONENTS = 3;
@@ -34,7 +35,7 @@ export function newGame({ mode = 'table', players = DEFAULT_PLAYERS, opponents =
   g.players[0].art = (deck?.commanders || []).map(c => c.card_id).filter(Boolean).slice(0, 2);
   return g;
 }
-const blank = (i, n, life, solo) => ({ name: i === 0 ? 'Du' : `${solo ? 'Gegner' : 'Spieler'} ${solo ? i : i + 1}`, life, poison: 0, tax: 0, xp: 0, energy: 0,
+const blank = (i, n, life, solo) => ({ name: i === 0 ? t('Du') : solo ? t('Gegner {n}', { n: i }) : t('Spieler {n}', { n: i + 1 }), life, poison: 0, tax: 0, xp: 0, energy: 0,
   cmd: Array(n).fill(0), art: [], note: '' });
 
 /** same players and commanders, everything else back to the start */
@@ -44,7 +45,7 @@ export function restart(g) {
 }
 
 export const NOTE_MAX = 120;
-export const MARKERS = { monarch: 'Monarch', initiative: 'Initiative' };
+export const MARKERS = { monarch: t('Monarch'), initiative: t('Initiative') };
 /** gives the monarch / the initiative to player i; again on the holder takes it away */
 export function toggleMarker(g, key, i) { g[key] = g[key] === i ? null : i; return g[key]; }
 /** commander pictures of player i: card ids, at most two (partners) */
@@ -92,7 +93,7 @@ export function status(g, i) {
   if (p.life <= 0) return { out: true, reason: 'life', from: -1 };
   return { out: false, reason: null, from: -1 };
 }
-export const REASON_TEXT = { poison: 'verloren durch Gift', commander: 'verloren durch Commander-Schaden', life: 'ausgeschieden' };
+export const REASON_TEXT = { poison: t('verloren durch Gift'), commander: t('verloren durch Commander-Schaden'), life: t('ausgeschieden') };
 
 /** what the app offers when the game looks over: 'loss' (the user is out), 'win' (all others are out; never in solo mode, the
  *  app cannot see the other phones) or null */
@@ -116,7 +117,7 @@ export function deckStats(deckId) {
   const list = gamesOf(deckId), wins = list.filter(g => g.result === 'win').length, n = list.length;
   return { n, wins, losses: n - wins, rate: n ? Math.round(100 * wins / n) : null, list };
 }
-export const recordText = s => (s.n ? `${s.n} ${s.n === 1 ? 'Spiel' : 'Spiele'} · ${s.wins} gewonnen · ${s.rate} %` : 'Noch keine Spiele');
+export const recordText = s => (s.n ? tn(s.n, '{n} Spiel · {wins} gewonnen · {rate} %', '{n} Spiele · {wins} gewonnen · {rate} %', { wins: s.wins, rate: s.rate }) : t('Noch keine Spiele'));
 
 // ---- the running game: saved after every change -----------------------------------------------------------------------------
 let live = null, writing = null, dirty = false;

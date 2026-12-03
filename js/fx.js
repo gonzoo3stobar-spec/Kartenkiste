@@ -8,6 +8,8 @@
 //   deadHtml() / smoulder(box) / quench(box)               the burnt panel with skull and embers that stays until a restart
 // -> Promise that resolves when the effect is over or skipped.
 
+import { t } from './i18n.js';
+
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -159,7 +161,7 @@ function plainText(text, ms = 900, rect = null, rot = false) {
 }
 
 // ---- start: flames rise from the bottom, "KAMPF!" lands --------------------------------------------------------------------
-function startFire(text = 'KAMPF!') {
+function startFire(text = t('KAMPF!')) {
   const sp = new Sparks(), fl = new Flames();
   let shook = false;
   return run(2300, ({ ctx, W, H }, t, dt) => {
@@ -224,7 +226,7 @@ function ticks(ctx, R, len, n, shown) {
   for (let i = 0; i < n * shown; i++) { const a = (i / n) * Math.PI * 2, l = i % 4 ? len : len * 2.2; ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R); ctx.lineTo(Math.cos(a) * (R - l), Math.sin(a) * (R - l)); }
   ctx.stroke();
 }
-function startRunes(text = 'Das Duell beginnt') {
+function startRunes(text = t('Das Duell beginnt')) {
   const sp = new Sparks();
   let lit = false;
   const IGN = 0.44;
@@ -235,7 +237,8 @@ function startRunes(text = 'Das Duell beginnt') {
     const draw = ease(t / 0.38), heat = ease((t - IGN) / 0.12), out = t > 0.8 ? (t - 0.8) / 0.2 : 0;
     const fade = 1 - out, grow = 1 + ease(out) * 0.25 + heat * 0.04;
     // turning speed rises until the circle ignites
-    const spin = t * 2.2 + Math.pow(Math.min(t, IGN) / IGN, 3) * 3.5 + Math.max(0, t - IGN) * 6;
+    // a tick calmer than first built (Gonzo 04.12.: "einen Tick langsamer"), same length
+    const spin = 0.72 * (t * 2.2 + Math.pow(Math.min(t, IGN) / IGN, 3) * 3.5 + Math.max(0, t - IGN) * 6);
     const cold = [130, 160, 255], hot = [255, 150, 40];
     const mix = (k, al) => `rgba(${cold.map((c, i) => Math.round(c + (hot[i] - c) * k)).join(',')},${al})`;
     // light rays behind the circle once it burns
@@ -302,7 +305,7 @@ function startRunes(text = 'Das Duell beginnt') {
 }
 
 // ---- death: the panel burns down from its bottom ------------------------------------------------------------------------------
-function death({ rect, rot = false, text = 'Gefallen' }) {
+function death({ rect, rot = false, text = t('Gefallen') }) {
   const sp = new Sparks({ fade: true }), fl = new Flames({ fade: true });
   return run(2000, ({ ctx }, t, dt) => inPanel(ctx, rect, rot, (w, h) => {
     const burn = ease(t / 0.7), tt = t * 6;
@@ -329,7 +332,7 @@ function death({ rect, rot = false, text = 'Gefallen' }) {
 }
 
 // ---- revive: the ash lifts from the bottom, a golden light runs up, "Zurück!" ----------------------------------------------------
-function revive({ panels = [], text = 'Zurück!' }) {
+function revive({ panels = [], text = t('Zurück!') }) {
   const sps = panels.map(() => new Sparks({ fade: true }));
   let flashed = false;
   return run(1900, ({ ctx }, t, dt) => {
@@ -362,7 +365,7 @@ function revive({ panels = [], text = 'Zurück!' }) {
 const rrect = (ctx, x, y, w, h, r) => (ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h));
 
 // ---- win: the others dim, golden fountains and a burst inside the winner's panel -------------------------------------------------
-function win({ rect, rot = false, text = 'Sieg!' }) {
+function win({ rect, rot = false, text = t('Sieg!') }) {
   const sp = new Sparks({ fade: true });
   const { left: L, top: T, width: W0, height: H0 } = rect;
   let burst = false;
@@ -398,7 +401,7 @@ const SKULL = `<svg class="skull" viewBox="0 0 100 100" aria-hidden="true">
   <path d="M30 79h40M38 79v12M46 79v13M54 79v13M62 79v12" stroke="#5a2a10" stroke-width="2.5" stroke-linecap="round"/>
 </svg>`;
 /** the markup that sits in every panel (hidden until the panel gets the class "fallen") */
-export const deadHtml = () => `<div class="lp-dead" aria-hidden="true"><canvas></canvas>${SKULL}<div class="lp-dead-t">Gefallen</div><div class="lp-dead-r" data-dead-reason></div></div>`;
+export const deadHtml = () => `<div class="lp-dead" aria-hidden="true"><canvas></canvas>${SKULL}<div class="lp-dead-t">${t('Gefallen')}</div><div class="lp-dead-r" data-dead-reason></div></div>`;
 const smoulders = new Map();
 let sraf = 0, slast = 0;
 /** embers in a .lp-dead box; one shared loop for all fallen panels, it stops when none is left */
@@ -445,7 +448,7 @@ export function play(kind, opts = {}) {
   if (busy) return busy;
   const text = opts.text;
   let p;
-  if (reduced()) p = plainText(text || ({ win: 'Sieg!', death: 'Gefallen', revive: 'Zurück!' }[kind] || 'KAMPF!'), 900, opts.rect || opts.panels?.[0]?.rect, opts.rot ?? opts.panels?.[0]?.rot);
+  if (reduced()) p = plainText(text || ({ win: t('Sieg!'), death: t('Gefallen'), revive: t('Zurück!') }[kind] || t('KAMPF!')), 900, opts.rect || opts.panels?.[0]?.rect, opts.rot ?? opts.panels?.[0]?.rot);
   else if (kind === 'start-fire') p = startFire(text);
   else if (kind === 'start-runes') p = startRunes(text);
   else if (kind === 'death') p = death(opts);
