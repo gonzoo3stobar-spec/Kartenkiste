@@ -412,7 +412,7 @@ body.playing main { padding: 0; max-width: none; }
 
 /* effects (js/fx.js) and panel frames: own dark fantasy look, no card frames of the real game */
 .fx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
-.life-game > .fx-canvas { position: absolute; z-index: 4; }   /* inside the game: above the panels, under the menu button */
+.life-game > .fx-canvas { position: absolute; z-index: 7; }   /* inside the game: above the panels AND the menu button (Gonzo 04.12.) */
 /* frame "Glut": bronze edge, embers glowing inside in the player's colour */
 .life-game.frame-glut .lp::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; border: 2px solid transparent;
   background: linear-gradient(155deg, #e2a35c, #4a2c16 22%, #1a0e07 50%, #6b4220 78%, #f0b26a) border-box;

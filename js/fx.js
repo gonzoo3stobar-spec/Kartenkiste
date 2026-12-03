@@ -235,7 +235,8 @@ function startRunes(text = 'Das Duell beginnt') {
     const draw = ease(t / 0.38), heat = ease((t - IGN) / 0.12), out = t > 0.8 ? (t - 0.8) / 0.2 : 0;
     const fade = 1 - out, grow = 1 + ease(out) * 0.25 + heat * 0.04;
     // turning speed rises until the circle ignites
-    const spin = t * 2.2 + Math.pow(Math.min(t, IGN) / IGN, 3) * 3.5 + Math.max(0, t - IGN) * 6;
+    // a tick calmer than first built (Gonzo 04.12.: "einen Tick langsamer"), same length
+    const spin = 0.72 * (t * 2.2 + Math.pow(Math.min(t, IGN) / IGN, 3) * 3.5 + Math.max(0, t - IGN) * 6);
     const cold = [130, 160, 255], hot = [255, 150, 40];
     const mix = (k, al) => `rgba(${cold.map((c, i) => Math.round(c + (hot[i] - c) * k)).join(',')},${al})`;
     // light rays behind the circle once it burns

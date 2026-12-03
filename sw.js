@@ -7,7 +7,7 @@
 // - Card images from cards.scryfall.io: cache first in "kk-img" (cards seen once also show offline).
 // - Everything else (test set, dev pages, /log): straight to the network.
 
-const SHELL_CACHE = 'kk-shell-v23';
+const SHELL_CACHE = 'kk-shell-v24';
 const DATA_CACHE = 'kk-data';
 const IMG_CACHE = 'kk-img';
 const IMG_MAX = 3000;   // entries; the oldest are dropped beyond that (small images ~15 KB each)

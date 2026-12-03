@@ -4,6 +4,16 @@
 
 export const RELEASES = [
   {
+    id: '2026-12-04-effekte',
+    date: '4. Dezember 2026',
+    title: 'Effekte im Vordergrund',
+    points: [
+      'Die Animationen im Lebenszähler laufen jetzt über dem Menü-Knopf in der Mitte und werden nicht mehr von ihm verdeckt.',
+      'Der Runenkreis zum Duellbeginn dreht sich etwas ruhiger.',
+      'Ein Tipp auf den Bildschirm überspringt die Animation wie bisher.',
+    ],
+  },
+  {
     id: '2026-12-03-hinweise',
     date: '3. Dezember 2026',
     title: 'Ruhigere Hinweise',
